@@ -181,7 +181,7 @@ export const runHybridRoomOptimization = async (
     }
   }
 
-  if (aiMode === "auto" && online.value && project.items.length > 0) {
+  if (aiMode === "auto" && project.items.length > 0) {
     try {
       const res = await analyzeAndOptimizeRoom({
         language: lang,
@@ -451,7 +451,7 @@ export const generateRoomWithAi = async (
     }
   }
 
-  if (aiMode === "auto" && online.value) {
+  if (aiMode === "auto") {
     try {
       const res = await generateRoomFromPrompt(effectiveReq)
       if (res.rejected) {
@@ -590,29 +590,6 @@ export const importRoomFromBlueprintImage = async (
   notes?: string,
 ): Promise<BlueprintImportResult> => {
   const t0 = Date.now()
-  if (!online.value) {
-    return {
-      engine: "on-device",
-      rejected: true,
-      rejectReason:
-        lang === "ru"
-          ? "Для распознавания чертежа по фото требуется подключение к сети (LeCodes Vision AI)."
-          : "An internet connection is required for LeCodes Vision AI blueprint recognition.",
-      roomName: "",
-      summary: "",
-      wallColor: "#EFECE4",
-      floorStyle: "oak",
-      items: [],
-      score: 0,
-      elapsedMs: Math.max(1, Date.now() - t0),
-      roomWidthM: 4.2,
-      roomDepthM: 3.8,
-      roomHeightM: 2.7,
-      doorWall: "south",
-      windowWall: "north",
-    }
-  }
-
   try {
     const res = await importRoomFromBlueprint(file, lang, targetBudgetRub, notes)
     if (res.rejected) {

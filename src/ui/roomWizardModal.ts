@@ -148,12 +148,13 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
         haptic("warning")
         return
       }
+      const chosenShape = shapeSig.value !== "rect" ? shapeSig.value : (res.shape ?? "rect")
       createRoomProject({
         name: res.roomName,
         width: res.roomWidthM ?? width,
         depth: res.roomDepthM ?? depth,
         height,
-        shape: res.shape ?? shapeSig.value,
+        shape: chosenShape,
         wallColor: res.wallColor,
         floorStyle: res.floorStyle,
         doorWall: doorWallSig.value,
