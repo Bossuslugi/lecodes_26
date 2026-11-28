@@ -303,10 +303,8 @@ export const createProjectsScreen = (opts: {
 
         UIColumn(() => {
           const list = projectsSig.value
-          const activeId = activeProjectIdSig.value
           const cur = settingsSig.value.currency
           return list.map((project) => {
-            const isActive = project.id === activeId
             const rep = evaluateErgonomics(project)
             const bud = calculateBudget(project)
             const tone = getScoreTone(rep.score)
@@ -324,9 +322,11 @@ export const createProjectsScreen = (opts: {
                       `${Math.round(project.room.width * 100)}×${Math.round(project.room.depth * 100)} ${t("cmUnit")} · ${t("areaSqm", { n: rep.roomAreaSqm })} · ${t("itemsCount", { n: project.items.length })}`,
                     ).style({ color: colors.textMuted, fontSize: 12, mt: 3 }),
                   ).style({ flexGrow: 1, flexShrink: 1 }),
-                  isActive
-                    ? StatusBadge(t("selectedBadge"), colors.accentText, colors.accent)
-                    : StatusBadge(`${rep.score}/100`, tone.color, tone.bg),
+                  StatusBadge(
+                    () => (activeProjectIdSig.value === project.id ? t("selectedBadge") : `${rep.score}/100`),
+                    () => (activeProjectIdSig.value === project.id ? colors.accentText : tone.color),
+                    () => (activeProjectIdSig.value === project.id ? colors.accent : tone.bg),
+                  ),
                 ).style({ alignItems: "center", gap: 8 }),
 
                 UIRow(
@@ -365,8 +365,8 @@ export const createProjectsScreen = (opts: {
               .style({
                 flexDirection: "column",
                 bgColor: colors.surface,
-                borderColor: isActive ? colors.accent : colors.border,
-                borderWidth: isActive ? 2 : 1,
+                borderColor: () => (activeProjectIdSig.value === project.id ? colors.accent : colors.border),
+                borderWidth: () => (activeProjectIdSig.value === project.id ? 2 : 1),
                 borderRadius: 16,
                 p: 14,
                 alignItems: "stretch",

@@ -143,8 +143,8 @@ export const createSettingsScreen = (): UIScreen =>
           ),
           diagRow(
             () => t("diagAr"),
-            () => (ARScene.supported ? t("yes") : t("fallbackActive")),
-            () => ARScene.supported,
+            () => (ARScene.supported && device.platform !== "web" ? t("yes") : t("fallbackActive")),
+            () => ARScene.supported && device.platform !== "web",
           ),
           diagRow(
             () => t("diagMotion"),

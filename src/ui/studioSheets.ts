@@ -678,8 +678,8 @@ export const createStudioSheets = (opts: {
                 UISpacer(),
                 StatusBadge(
                   t("aiScoreDelta", { before: res.scoreBefore, after: res.scoreAfter }),
-                  colors.success,
-                  colors.successSoft,
+                  res.scoreAfter >= res.scoreBefore ? colors.success : colors.warning,
+                  res.scoreAfter >= res.scoreBefore ? colors.successSoft : colors.warningSoft,
                 ),
               ).style({ alignItems: "center", mt: 14, mb: 6 }),
 
@@ -719,17 +719,14 @@ export const createStudioSheets = (opts: {
                       if (res.generatedItems && res.generatedItems.length > 0) {
                         applyGeneratedItemsToActiveRoom(res.generatedItems, res.palette)
                       } else {
-                        applyOptimizedPlacements(res.placements)
-                        // If user asked for a style/color change in prompt, apply wall/floor palette together in one tap
-                        if (
+                        const wantsStyle = Boolean(
                           res.palette &&
-                          res.customPrompt &&
-                          /лофт|стил|цвет|стен|пол|тёмн|темн|светл|сканд|кирпич|бетон|уют|loft|style|color|wall|floor|dark|cozy/i.test(
-                            res.customPrompt,
-                          )
-                        ) {
-                          applyPaletteSuggestion(res.palette)
-                        }
+                            res.customPrompt &&
+                            /лофт|стил|цвет|стен|пол|тёмн|темн|светл|сканд|кирпич|бетон|уют|loft|style|color|wall|floor|dark|cozy/i.test(
+                              res.customPrompt,
+                            ),
+                        )
+                        applyOptimizedPlacements(res.placements, wantsStyle ? res.palette : undefined)
                       }
                       haptic("success")
                       toast(t("aiAppliedToast"))

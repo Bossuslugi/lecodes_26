@@ -232,10 +232,27 @@ export const updateActiveRoomSpec = (params: {
   if (params.windowOffset !== undefined) cur.room.window.offset = Math.max(0.15, Math.min(0.85, params.windowOffset))
   if (params.targetBudgetRub !== undefined) cur.targetBudgetRub = Math.max(10000, Math.round(params.targetBudgetRub))
 
-  // Keep existing items inside new room bounds
+  // Keep existing items inside new room bounds (and resolve any collision caused by L-cutout or shrink)
+  const placed: FurnitureItem[] = []
   cur.items = cur.items.map((item) => {
-    const pos = clampItemToRoom(item, cur.room, 0.02)
-    return { ...item, x: Math.round(pos.x * 100) / 100, z: Math.round(pos.z * 100) / 100 }
+    const pos = clampItemToRoom(item, cur.room, 0.03)
+    let candidate: FurnitureItem = {
+      ...item,
+      x: Math.round(pos.x * 100) / 100,
+      z: Math.round(pos.z * 100) / 100,
+    }
+    const isDecor = getCatalogSpec(item.kind).isFloorDecor
+    if (!isDecor && placed.length > 0) {
+      const collidesPrev = placed.some(
+        (p) => !getCatalogSpec(p.kind).isFloorDecor && Math.hypot(p.x - candidate.x, p.z - candidate.z) < 0.45,
+      )
+      if (collidesPrev) {
+        const spot = findFreeSpotForNewItem(cur.room, placed, candidate.width, candidate.depth, false)
+        candidate = { ...candidate, x: spot.x, z: spot.z }
+      }
+    }
+    placed.push(candidate)
+    return candidate
   })
   commitActiveProject(cur, true)
 }
@@ -344,7 +361,10 @@ export const deleteFurnitureItem = (itemId: string): void => {
   commitActiveProject(cur, true)
 }
 
-export const applyOptimizedPlacements = (placements: readonly ProposedPlacement[]): void => {
+export const applyOptimizedPlacements = (
+  placements: readonly ProposedPlacement[],
+  palette?: PaletteSuggestion,
+): void => {
   const cur = cloneProject(activeProjectSig.value)
   const map = new Map(placements.map((p) => [p.id, p]))
   cur.items = cur.items.map((item) => {
@@ -358,6 +378,10 @@ export const applyOptimizedPlacements = (placements: readonly ProposedPlacement[
       rotationDeg: normalizeAngle(next.rotationDeg),
     }
   })
+  if (palette) {
+    cur.room.wallColor = palette.wallColor
+    cur.room.floorStyle = palette.floorStyle
+  }
   commitActiveProject(cur, true)
 }
 

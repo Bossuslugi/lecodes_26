@@ -5,7 +5,7 @@ import { kindName, t } from "../i18n"
 import { activeProjectSig, addFurnitureToActiveRoom, projectRevisionSig, settingsSig } from "../state/store"
 import { haptic } from "../theme/haptics"
 import { colors } from "../theme/tokens"
-import { SectionTitle, StatusBadge } from "./components"
+import { SectionTitle } from "./components"
 import { furnitureIcon, ICONS } from "./icons"
 
 export const createCatalogScreen = (opts: { onOpenStudio3D: () => void }): UIScreen => {
@@ -60,7 +60,10 @@ export const createCatalogScreen = (opts: { onOpenStudio3D: () => void }): UIScr
             cat === "all" ? FURNITURE_CATALOG : FURNITURE_CATALOG.filter((s) => s.category === cat)
 
           return items.map((spec) => {
-            const countInRoom = proj.items.filter((i) => i.kind === spec.kind).length
+            const getCount = (): number => {
+              void projectRevisionSig.value
+              return activeProjectSig.value.items.filter((i) => i.kind === spec.kind).length
+            }
             return UIRow(
               UIBox(
                 UIImage(furnitureIcon(spec.kind)).style({ width: 22, height: 22, tintColor: spec.defaultColor }),
@@ -82,9 +85,19 @@ export const createCatalogScreen = (opts: { onOpenStudio3D: () => void }): UIScr
                   UIText(
                     `${Math.round(spec.defaultWidth * 100)}×${Math.round(spec.defaultDepth * 100)} ${t("cmUnit")}`,
                   ).style({ color: colors.textMuted, fontSize: 12 }),
-                  countInRoom > 0
-                    ? StatusBadge(`×${countInRoom}`, colors.success, colors.successSoft)
-                    : null,
+                  UIBox(
+                    UIText(() => `×${getCount()}`).style({
+                      color: colors.success,
+                      fontSize: 11,
+                      fontWeight: 700,
+                    }),
+                  ).style({
+                    display: () => (getCount() > 0 ? "flex" : "none"),
+                    bgColor: colors.successSoft,
+                    borderRadius: 999,
+                    px: 8,
+                    py: 2,
+                  }),
                 ).style({ alignItems: "center", gap: 6, mt: 3 }),
                 UIRow(
                   UIText(formatMoney(spec.defaultPriceRub, cur)).style({
