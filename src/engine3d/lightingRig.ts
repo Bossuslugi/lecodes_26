@@ -39,25 +39,25 @@ const PRESETS: Record<TimeOfDay, LightingPreset> = {
   },
   sunset: {
     sunDir: [0.68, -0.34, 0.65],
-    sunColor: "#FFAD6E",
-    sunIntensity: 68000,
-    envIntensity: 17000,
-    skyColor: "#2B262B",
-    windowEmissive: "#FFB878",
-    lampIntensity: 2800,
-    lampEmissive: "#FFD094",
-    exposureComp: 0.45,
+    sunColor: "#FF9F5A",
+    sunIntensity: 52000,
+    envIntensity: 13000,
+    skyColor: "#2B2229",
+    windowEmissive: "#FFB068",
+    lampIntensity: 12000,
+    lampEmissive: "#FFD08A",
+    exposureComp: 0.35,
   },
   evening: {
     sunDir: [0.25, -0.75, -0.6],
-    sunColor: "#7FA1D9",
-    sunIntensity: 14000,
-    envIntensity: 8500,
-    skyColor: "#141822",
-    windowEmissive: "#2D4266",
-    lampIntensity: 6200,
-    lampEmissive: "#FFE0AE",
-    exposureComp: 0.85,
+    sunColor: "#6A8FD4",
+    sunIntensity: 2600,
+    envIntensity: 2600,
+    skyColor: "#0F1420",
+    windowEmissive: "#23395D",
+    lampIntensity: 28000,
+    lampEmissive: "#FFE09E",
+    exposureComp: 0.32,
   },
 }
 
@@ -95,20 +95,31 @@ export const createLightingRig = (scene: Scene): StudioLightingRig => {
     scene.skybox = p.skyColor
     scene.camera.exposureCompensation = p.exposureComp
 
-    fillLight.intensity = time === "evening" ? 3800 : time === "sunset" ? 2800 : 2100
-    fillLight.color = time === "evening" ? "#FFD9A6" : "#FFF6EA"
+    fillLight.intensity = time === "evening" ? 650 : time === "sunset" ? 1600 : 2100
+    fillLight.color = time === "evening" ? "#8AA8DC" : "#FFF6EA"
 
     if (shell) {
-      shell.windowPaneMat.uniforms.emissive = [0.7, 0.8, 0.9]
+      shell.windowPaneMat.uniforms.emissive =
+        time === "evening"
+          ? [0.07, 0.13, 0.26]
+          : time === "sunset"
+            ? [0.75, 0.42, 0.2]
+            : time === "morning"
+              ? [0.82, 0.72, 0.56]
+              : [0.7, 0.8, 0.9]
       shell.windowPaneMat.color = p.windowEmissive
     }
 
+    const lampOn = time === "evening" || time === "sunset"
     for (const node of items) {
       if (node.lampLight) {
-        node.lampLight.intensity = p.lampIntensity
+        node.lampLight.intensity = lampOn ? p.lampIntensity : 0
       }
       if (node.lampShadeMat) {
-        node.lampShadeMat.color = time === "evening" || time === "sunset" ? "#FFF0D6" : "#EFE1C8"
+        node.lampShadeMat.color = lampOn ? "#FFE7B8" : "#EFE1C8"
+      }
+      if (node.lampGlowNode) {
+        node.lampGlowNode.visible = lampOn
       }
     }
   }

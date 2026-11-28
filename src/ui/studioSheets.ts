@@ -45,8 +45,28 @@ export const createStudioSheets = (opts: {
 
   // AI sheet state
   const aiGoalSig = signal<OptimizationGoal>("spacious")
+  const aiPromptSig = signal("")
   const aiLoadingSig = signal(false)
   const aiResultSig = signal<AiOptimizationResult | null>(null)
+  const aiPromptInput = UIInput()
+    .named("ai-custom-prompt")
+    .style({
+      bgColor: colors.surfaceAlt,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 11,
+      px: 12,
+      py: 10,
+      color: colors.text,
+      fontSize: 13,
+      placeholder: t("aiCustomPlaceholder"),
+      placeholderColor: colors.textMuted,
+      alignSelf: "stretch",
+      mb: 8,
+    })
+    .onChange((val) => {
+      aiPromptSig.value = val
+    })
 
   const closeAll = (): void => {
     catalogOpen.value = false
@@ -479,9 +499,11 @@ export const createStudioSheets = (opts: {
         aiGoalSig.value,
         settingsSig.value.language,
         settingsSig.value.aiMode,
+        aiPromptSig.value,
       )
       aiResultSig.value = res
       haptic("success")
+      toast(res.engine === "lecodes-ai" ? t("aiDoneCloudToast") : t("aiDoneLocalToast"))
     } finally {
       aiLoadingSig.value = false
     }
@@ -502,133 +524,198 @@ export const createStudioSheets = (opts: {
           }),
       ).style({ alignItems: "center", gap: 8, mb: 12 }),
 
-      // 4 Goal pills (2x2)
-      UIColumn(
-        UIRow(
-          ...(["spacious", "focus"] as const).map((g) =>
-            UIButton(
-              UIText(() => t(`goal_${g}`)).style({
-                color: () => (aiGoalSig.value === g ? colors.accentText : colors.text),
-                fontSize: 12,
-                fontWeight: 600,
-                textAlign: "center",
-              }),
-            )
-              .named(`ai-goal-${g}`)
-              .style({
-                flexGrow: 1,
-                flexBasis: 0,
-                bgColor: () => (aiGoalSig.value === g ? colors.accent : colors.surfaceAlt),
-                borderColor: colors.border,
-                borderWidth: 1,
-                borderRadius: 11,
-                py: 10,
-                px: 8,
-                alignItems: "center",
-              })
-              .onClick(() => {
-                aiGoalSig.value = g
-                haptic("selection")
-              }),
-          ),
-        ).style({ gap: 8 }),
-        UIRow(
-          ...(["cozy", "budget"] as const).map((g) =>
-            UIButton(
-              UIText(() => t(`goal_${g}`)).style({
-                color: () => (aiGoalSig.value === g ? colors.accentText : colors.text),
-                fontSize: 12,
-                fontWeight: 600,
-                textAlign: "center",
-              }),
-            )
-              .named(`ai-goal-${g}`)
-              .style({
-                flexGrow: 1,
-                flexBasis: 0,
-                bgColor: () => (aiGoalSig.value === g ? colors.accent : colors.surfaceAlt),
-                borderColor: colors.border,
-                borderWidth: 1,
-                borderRadius: 11,
-                py: 10,
-                px: 8,
-                alignItems: "center",
-              })
-              .onClick(() => {
-                aiGoalSig.value = g
-                haptic("selection")
-              }),
-          ),
-        ).style({ gap: 8 }),
-      ).style({ gap: 8, mb: 12 }),
-
-      PrimaryButton(
-        () => (aiLoadingSig.value ? t("aiRunning") : t("aiRunBtn")),
-        () => {
-          void runAi()
-        },
-        { icon: assetIcon("lucide:sparkles"), fullWidth: true, name: "ai-run-btn" },
-      ),
-
-      UIColumn(() => {
-        const res = aiResultSig.value
-        if (!res) return []
-        const engineLabel = res.engine === "lecodes-ai" ? t("aiEngineLeCodes") : t("aiEngineOnDevice")
-        const engineFg = res.engine === "lecodes-ai" ? colors.accent : colors.success
-        const engineBg = res.engine === "lecodes-ai" ? colors.accentSoft : colors.successSoft
-        return [
-          UIRow(
-            StatusBadge(engineLabel, engineFg, engineBg),
-            UISpacer(),
-            StatusBadge(
-              t("aiScoreDelta", { before: res.scoreBefore, after: res.scoreAfter }),
-              colors.success,
-              colors.successSoft,
-            ),
-          ).style({ alignItems: "center", mt: 14, mb: 8 }),
-
-          UIText(res.summary).style({ color: colors.text, fontSize: 13, fontWeight: 600, lineHeight: 19 }),
-
+      UIScrollable(
+        UIColumn(
+          // 4 Goal pills (2x2)
           UIColumn(
-            ...res.tips.map((tip) =>
-              UIRow(
-                UIText("•").style({ color: colors.accent, fontSize: 14, fontWeight: 700 }),
-                UIText(tip).style({ color: colors.textMuted, fontSize: 12, lineHeight: 18, flexGrow: 1, flexShrink: 1 }),
-              ).style({ gap: 6, alignItems: "flex-start" }),
-            ),
-          ).style({ gap: 5, mt: 8, mb: 14 }),
-
-          UIRow(
-            UIBox(
-              PrimaryButton(
-                () => t("aiApplyLayout"),
-                () => {
-                  applyOptimizedPlacements(res.placements)
-                  haptic("success")
-                  toast(t("aiAppliedToast"))
-                  aiOpen.value = false
-                },
-                { fullWidth: true, name: "ai-apply-layout-btn" },
+            UIRow(
+              ...(["spacious", "focus"] as const).map((g) =>
+                UIButton(
+                  UIText(() => t(`goal_${g}`)).style({
+                    color: () => (aiGoalSig.value === g ? colors.accentText : colors.text),
+                    fontSize: 12,
+                    fontWeight: 600,
+                    textAlign: "center",
+                  }),
+                )
+                  .named(`ai-goal-${g}`)
+                  .style({
+                    flexGrow: 1,
+                    flexBasis: 0,
+                    bgColor: () => (aiGoalSig.value === g ? colors.accent : colors.surfaceAlt),
+                    borderColor: colors.border,
+                    borderWidth: 1,
+                    borderRadius: 11,
+                    py: 10,
+                    px: 8,
+                    alignItems: "center",
+                  })
+                  .onClick(() => {
+                    aiGoalSig.value = g
+                    haptic("selection")
+                  }),
               ),
-            ).style({ flexGrow: 1 }),
+            ).style({ gap: 8 }),
+            UIRow(
+              ...(["cozy", "budget"] as const).map((g) =>
+                UIButton(
+                  UIText(() => t(`goal_${g}`)).style({
+                    color: () => (aiGoalSig.value === g ? colors.accentText : colors.text),
+                    fontSize: 12,
+                    fontWeight: 600,
+                    textAlign: "center",
+                  }),
+                )
+                  .named(`ai-goal-${g}`)
+                  .style({
+                    flexGrow: 1,
+                    flexBasis: 0,
+                    bgColor: () => (aiGoalSig.value === g ? colors.accent : colors.surfaceAlt),
+                    borderColor: colors.border,
+                    borderWidth: 1,
+                    borderRadius: 11,
+                    py: 10,
+                    px: 8,
+                    alignItems: "center",
+                  })
+                  .onClick(() => {
+                    aiGoalSig.value = g
+                    haptic("selection")
+                  }),
+              ),
+            ).style({ gap: 8 }),
+          ).style({ gap: 8, mb: 12 }),
+
+          // Free-text AI wish input + quick-fill chips
+          UIText(() => t("aiCustomLabel")).style({
+            color: colors.textMuted,
+            fontSize: 12,
+            fontWeight: 600,
+            mb: 6,
+          }),
+          aiPromptInput,
+          UIRow(
+            ...(
+              [
+                { key: "aiChipWindow" as const, name: "ai-chip-window" },
+                { key: "aiChipCenter" as const, name: "ai-chip-center" },
+                { key: "aiChipCinema" as const, name: "ai-chip-cinema" },
+              ] as const
+            ).map((chip) =>
+              UIButton(
+                UIText(() => t(chip.key)).style({
+                  color: colors.textMuted,
+                  fontSize: 11,
+                  fontWeight: 600,
+                }),
+              )
+                .named(chip.name)
+                .style({
+                  bgColor: colors.surfaceAlt,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                  borderRadius: 999,
+                  px: 10,
+                  py: 5,
+                  $pressed: { opacity: 0.75 },
+                })
+                .onClick(() => {
+                  const text = t(chip.key)
+                  aiPromptSig.value = text
+                  aiPromptInput.value = text
+                  haptic("selection")
+                }),
+            ),
+          ).style({ gap: 6, mb: 12 }),
+
+          PrimaryButton(
+            () => (aiLoadingSig.value ? t("aiRunning") : t("aiRunBtn")),
+            () => {
+              void runAi()
+            },
+            { icon: assetIcon("lucide:sparkles"), fullWidth: true, name: "ai-run-btn" },
           ),
-          res.palette
-            ? UIBox(
-                SecondaryButton(
-                  () => t("aiApplyPalette"),
-                  () => {
-                    if (res.palette) {
-                      applyPaletteSuggestion(res.palette)
-                      haptic("success")
-                      toast(t("aiPaletteToast"))
-                    }
-                  },
-                  { fullWidth: true, name: "ai-apply-palette-btn" },
+
+          UIColumn(() => {
+            const res = aiResultSig.value
+            if (!res) return []
+            const sec = res.elapsedMs !== undefined ? ` · ${(res.elapsedMs / 1000).toFixed(res.elapsedMs >= 1000 ? 1 : 2)}s` : ""
+            const engineLabel =
+              (res.engine === "lecodes-ai" ? t("aiEngineLeCodes") : t("aiEngineOnDevice")) + sec
+            const engineFg = res.engine === "lecodes-ai" ? colors.accent : colors.success
+            const engineBg = res.engine === "lecodes-ai" ? colors.accentSoft : colors.successSoft
+            return [
+              UIRow(
+                StatusBadge(engineLabel, engineFg, engineBg),
+                UISpacer(),
+                StatusBadge(
+                  t("aiScoreDelta", { before: res.scoreBefore, after: res.scoreAfter }),
+                  colors.success,
+                  colors.successSoft,
                 ),
-              ).style({ mt: 8 })
-            : null,
-        ]
-      }),
+              ).style({ alignItems: "center", mt: 14, mb: 6 }),
+
+              UIRow(
+                res.movedCount !== undefined
+                  ? StatusBadge(
+                      t("aiMovedCount", { n: res.movedCount }),
+                      colors.text,
+                      colors.surfaceAlt,
+                    )
+                  : null,
+                res.fallbackReason
+                  ? UIText(t("aiFallbackNote", { reason: res.fallbackReason.slice(0, 42) })).style({
+                      color: colors.textMuted,
+                      fontSize: 11,
+                      flexShrink: 1,
+                    })
+                  : null,
+              ).style({ alignItems: "center", gap: 8, mb: 8 }),
+
+              UIText(res.summary).style({ color: colors.text, fontSize: 13, fontWeight: 600, lineHeight: 19 }),
+
+              UIColumn(
+                ...res.tips.map((tip) =>
+                  UIRow(
+                    UIText("•").style({ color: colors.accent, fontSize: 14, fontWeight: 700 }),
+                    UIText(tip).style({ color: colors.textMuted, fontSize: 12, lineHeight: 18, flexGrow: 1, flexShrink: 1 }),
+                  ).style({ gap: 6, alignItems: "flex-start" }),
+                ),
+              ).style({ gap: 5, mt: 8, mb: 14 }),
+
+              UIRow(
+                UIBox(
+                  PrimaryButton(
+                    () => t("aiApplyLayout"),
+                    () => {
+                      applyOptimizedPlacements(res.placements)
+                      haptic("success")
+                      toast(t("aiAppliedToast"))
+                      aiOpen.value = false
+                    },
+                    { fullWidth: true, name: "ai-apply-layout-btn" },
+                  ),
+                ).style({ flexGrow: 1 }),
+              ),
+              res.palette
+                ? UIBox(
+                    SecondaryButton(
+                      () => t("aiApplyPalette"),
+                      () => {
+                        if (res.palette) {
+                          applyPaletteSuggestion(res.palette)
+                          haptic("success")
+                          toast(t("aiPaletteToast"))
+                        }
+                      },
+                      { fullWidth: true, name: "ai-apply-palette-btn" },
+                    ),
+                  ).style({ mt: 8 })
+                : null,
+            ]
+          }).style({ pb: 8 }),
+        ),
+      ).style({ maxHeight: 520 }),
     ).style({
       bgColor: colors.surface,
       borderTopLeftRadius: 22,

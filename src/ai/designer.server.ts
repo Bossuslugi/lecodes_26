@@ -3,6 +3,7 @@ import type { FloorStyle, Language, OptimizationGoal, ProposedPlacement } from "
 export interface RoomAiRequest {
   language: Language
   goal: OptimizationGoal
+  customPrompt?: string
   roomWidthM: number
   roomDepthM: number
   doorWall: "north" | "south" | "west" | "east"
@@ -44,11 +45,13 @@ export async function analyzeAndOptimizeRoom(req: RoomAiRequest): Promise<RoomAi
     "Keep every furniture item completely inside walls, avoid overlaps (except rugs under furniture), keep at least 0.85m clear inside the door wall opening, and maintain >= 0.65m walkways.",
     "Return valid hex colors for wallColor and accentHex, and floorStyle one of 'oak' | 'walnut' | 'concrete'.",
     "Include every input item id in placements with clean x, z (meters) and rotationDeg (multiples of 45).",
+    "If customPrompt is provided, prioritize the user's explicit wishes (e.g. desk by window, sofa facing TV, open center for yoga) while keeping zero overlaps and a clear door swing, and explicitly explain in summary how you fulfilled their request.",
     langPrompt,
   ].join(" ")
 
   const userPrompt = JSON.stringify({
     goal: req.goal,
+    customPrompt: req.customPrompt?.trim() || undefined,
     bounds: { minX: -hw, maxX: hw, minZ: -hd, maxZ: hd },
     doorWall: req.doorWall,
     windowWall: req.windowWall,

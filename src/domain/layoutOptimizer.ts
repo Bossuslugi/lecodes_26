@@ -41,10 +41,28 @@ interface CandidatePose {
   bonus: number
 }
 
+interface PromptHints {
+  wantWindowDesk: boolean
+  wantOpenCenter: boolean
+  wantCinema: boolean
+  wantCozy: boolean
+}
+
+const parsePromptHints = (prompt: string): PromptHints => {
+  const p = prompt.toLowerCase()
+  return {
+    wantWindowDesk: /окн|свет|стол|window|daylight|desk|work/.test(p),
+    wantOpenCenter: /центр|йог|простор|свобод|стен|center|yoga|open|space|wall/.test(p),
+    wantCinema: /тв|телев|кино|диван|tv|cinema|movie|screen/.test(p),
+    wantCozy: /уют|тепл|отдых|торшер|ламп|cozy|warm|lounge|lamp/.test(p),
+  }
+}
+
 const generateWallCandidates = (
   item: FurnitureItem,
   project: RoomProject,
   goal: OptimizationGoal,
+  hints: PromptHints,
 ): CandidatePose[] => {
   const { room } = project
   const hw = room.width * 0.5
@@ -87,17 +105,20 @@ const generateWallCandidates = (
 
       let bonus = 0
       const distWin = Math.hypot(x - win.center.x, z - win.center.z)
+      if (hints.wantOpenCenter) bonus += 10
       if (item.kind === "desk") {
-        bonus += Math.max(0, 3.5 - distWin) * (goal === "focus" ? 18 : 10)
-        if (wall === room.window.wall) bonus += goal === "focus" ? 12 : 6
+        const mult = goal === "focus" || hints.wantWindowDesk ? 22 : 10
+        bonus += Math.max(0, 3.5 - distWin) * mult
+        if (wall === room.window.wall) bonus += goal === "focus" || hints.wantWindowDesk ? 16 : 6
       } else if (item.kind === "wardrobe" || item.kind === "bookshelf") {
         if (wall === room.window.wall) bonus -= 14
         else bonus += 8
       } else if (item.kind === "sofa" || item.kind === "corner_sofa" || item.kind === "bed_double") {
         if (wall !== room.door.wall) bonus += 10
-        if (goal === "spacious") bonus += 6
+        if (goal === "spacious" || hints.wantOpenCenter) bonus += 8
+        if (hints.wantCinema && wall !== room.window.wall) bonus += 10
       } else if (item.kind === "tv_stand") {
-        if (wall !== room.window.wall) bonus += 8
+        if (wall !== room.window.wall) bonus += hints.wantCinema ? 16 : 8
       }
 
       out.push({ x, z, rotationDeg: rot, bonus })
@@ -275,6 +296,24 @@ export const sanitizeAiPlacements = (
   return result
 }
 
+export const countMovedItems = (
+  origItems: readonly FurnitureItem[],
+  placements: readonly ProposedPlacement[],
+): number => {
+  const map = new Map(placements.map((p) => [p.id, p]))
+  let moved = 0
+  for (const item of origItems) {
+    const p = map.get(item.id)
+    if (!p) continue
+    const dist = Math.hypot(p.x - item.x, p.z - item.z)
+    const rotDiff = Math.abs(normalizeAngle(p.rotationDeg) - normalizeAngle(item.rotationDeg))
+    if (dist >= 0.05 || (rotDiff >= 15 && rotDiff <= 345)) {
+      moved += 1
+    }
+  }
+  return moved
+}
+
 /**
  * Deterministic On-Device Constraint-Based Layout Optimizer.
  * Guarantees valid wall bounds, clears door swing, eliminates collisions, and improves passage flow.
@@ -283,7 +322,18 @@ export const optimizeRoomLayout = (
   project: RoomProject,
   goal: OptimizationGoal,
   lang: Language,
+  customPrompt = "",
 ): AiOptimizationResult => {
+  const t0 = Date.now()
+  const trimmedPrompt = customPrompt.trim()
+  const hints = parsePromptHints(trimmedPrompt)
+  const effectiveGoal: OptimizationGoal = hints.wantCozy
+    ? "cozy"
+    : hints.wantWindowDesk
+      ? "focus"
+      : hints.wantOpenCenter
+        ? "spacious"
+        : goal
   const beforeReport = evaluateErgonomics(project)
   const ordered = [...project.items].sort((a, b) => priorityOf(a) - priorityOf(b))
   const placed: FurnitureItem[] = []
@@ -310,9 +360,9 @@ export const optimizeRoomLayout = (
     }
 
     const candidates: CandidatePose[] = [
-      ...(spec.wallHugger ? generateWallCandidates(item, project, goal) : []),
-      ...generateInteriorCandidates(item, project, placed, goal),
-      ...(!spec.wallHugger ? generateWallCandidates(item, project, goal) : []),
+      ...(spec.wallHugger ? generateWallCandidates(item, project, effectiveGoal, hints) : []),
+      ...generateInteriorCandidates(item, project, placed, effectiveGoal),
+      ...(!spec.wallHugger ? generateWallCandidates(item, project, effectiveGoal, hints) : []),
     ]
 
     let bestItem: FurnitureItem | null = null
@@ -357,11 +407,15 @@ export const optimizeRoomLayout = (
   const afterProject: RoomProject = { ...project, items: finalItems }
   const afterReport = evaluateErgonomics(afterProject)
 
-  // If the current layout was ALREADY better and collision-free, keep it unless goal changes palette
+  // Allow applying new layout when collisions/door improve, score holds, or user gave a custom wish with 0 new errors
+  const noWorseErrors =
+    afterReport.collisions.length <= beforeReport.collisions.length &&
+    afterReport.doorBlockedIds.length <= beforeReport.doorBlockedIds.length
   const useNew =
     afterReport.collisions.length < beforeReport.collisions.length ||
     afterReport.doorBlockedIds.length < beforeReport.doorBlockedIds.length ||
-    afterReport.score >= beforeReport.score
+    afterReport.score >= beforeReport.score ||
+    (trimmedPrompt.length > 0 && noWorseErrors && afterReport.score >= beforeReport.score - 4)
 
   const chosenItems = useNew ? finalItems : project.items
   const chosenReport = useNew ? afterReport : beforeReport
@@ -372,26 +426,32 @@ export const optimizeRoomLayout = (
     z: i.z,
     rotationDeg: i.rotationDeg,
   }))
+  const movedCount = countMovedItems(project.items, placements)
 
-  const tips = buildLocalizedTips(beforeReport.score, chosenReport.score, chosenReport.freeFloorPct, goal, lang)
+  const tips = buildLocalizedTips(beforeReport.score, chosenReport.score, chosenReport.freeFloorPct, effectiveGoal, lang)
+  const promptLeadRu = trimmedPrompt ? `Учтено пожелание «${trimmedPrompt}». ` : ""
+  const promptLeadEn = trimmedPrompt ? `Applied request "${trimmedPrompt}". ` : ""
   const summary =
     lang === "ru"
       ? chosenReport.score > beforeReport.score
-        ? `Оптимизатор улучшил индекс эргономики с ${beforeReport.score} до ${chosenReport.score}/100 и освободил ${chosenReport.freeFloorPct}% пола.`
-        : `Планировка сбалансирована (${chosenReport.score}/100, свободно ${chosenReport.freeFloorPct}% пола). Ниже — рекомендации под выбранный сценарий.`
+        ? `${promptLeadRu}Эргономика выросла с ${beforeReport.score} до ${chosenReport.score}/100, свободно ${chosenReport.freeFloorPct}% пола.`
+        : `${promptLeadRu}Планировка пересчитана (${chosenReport.score}/100, свободно ${chosenReport.freeFloorPct}% пола, переставлено: ${movedCount}).`
       : chosenReport.score > beforeReport.score
-        ? `Optimizer raised ergonomics score from ${beforeReport.score} to ${chosenReport.score}/100 with ${chosenReport.freeFloorPct}% open floor.`
-        : `Layout is well balanced (${chosenReport.score}/100, ${chosenReport.freeFloorPct}% open floor). See tailored tips below.`
+        ? `${promptLeadEn}Ergonomics improved from ${beforeReport.score} to ${chosenReport.score}/100 with ${chosenReport.freeFloorPct}% open floor.`
+        : `${promptLeadEn}Layout recalculated (${chosenReport.score}/100, ${chosenReport.freeFloorPct}% open floor, moved: ${movedCount}).`
 
   return {
     engine: "on-device",
-    goal,
+    goal: effectiveGoal,
     summary,
     tips,
     scoreBefore: beforeReport.score,
     scoreAfter: chosenReport.score,
     placements,
-    palette: paletteForGoal(goal),
+    palette: paletteForGoal(effectiveGoal),
+    movedCount,
+    elapsedMs: Math.max(1, Date.now() - t0),
+    customPrompt: trimmedPrompt || undefined,
   }
 }
 

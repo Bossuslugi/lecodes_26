@@ -1,5 +1,5 @@
 import { evaluateErgonomics } from "../domain/ergonomics"
-import { optimizeRoomLayout, sanitizeAiPlacements } from "../domain/layoutOptimizer"
+import { countMovedItems, optimizeRoomLayout, sanitizeAiPlacements } from "../domain/layoutOptimizer"
 import type { AiMode, AiOptimizationResult, Language, OptimizationGoal, RoomProject } from "../domain/types"
 import { analyzeAndOptimizeRoom } from "./designer.server"
 
@@ -17,7 +17,10 @@ export const runHybridRoomOptimization = async (
   goal: OptimizationGoal,
   lang: Language,
   aiMode: AiMode,
+  customPrompt = "",
 ): Promise<AiOptimizationResult> => {
+  const t0 = Date.now()
+  const trimmedPrompt = customPrompt.trim()
   const beforeReport = evaluateErgonomics(project)
 
   if (aiMode === "auto" && online.value && project.items.length > 0) {
@@ -25,6 +28,7 @@ export const runHybridRoomOptimization = async (
       const res = await analyzeAndOptimizeRoom({
         language: lang,
         goal,
+        customPrompt: trimmedPrompt || undefined,
         roomWidthM: project.room.width,
         roomDepthM: project.room.depth,
         doorWall: project.room.door.wall,
@@ -51,9 +55,10 @@ export const runHybridRoomOptimization = async (
       const afterReport = evaluateErgonomics(simulated)
 
       // If LLM produced worse collisions than our local solver, refine placements locally while keeping AI tips
-      const localFallback = afterReport.collisions.length > 0 ? optimizeRoomLayout(project, goal, lang) : null
+      const localFallback = afterReport.collisions.length > 0 ? optimizeRoomLayout(project, goal, lang, trimmedPrompt) : null
       const finalPlacements = localFallback ? localFallback.placements : placements
       const finalScore = localFallback ? localFallback.scoreAfter : afterReport.score
+      const movedCount = countMovedItems(project.items, finalPlacements)
 
       return {
         engine: "lecodes-ai",
@@ -63,6 +68,9 @@ export const runHybridRoomOptimization = async (
         scoreBefore: beforeReport.score,
         scoreAfter: finalScore,
         placements: finalPlacements,
+        movedCount,
+        elapsedMs: Math.max(1, Date.now() - t0),
+        customPrompt: trimmedPrompt || undefined,
         palette: {
           wallColor: ALLOWED_WALLS.has(res.wallColor) ? res.wallColor : "#EFECE4",
           floorStyle: res.floorStyle === "walnut" || res.floorStyle === "concrete" ? res.floorStyle : "oak",
@@ -70,11 +78,15 @@ export const runHybridRoomOptimization = async (
         },
       }
     } catch (err) {
-      const local = optimizeRoomLayout(project, goal, lang)
+      const local = optimizeRoomLayout(project, goal, lang, trimmedPrompt)
       const reason = err instanceof Error ? err.message : "server unavailable"
-      return { ...local, fallbackReason: reason }
+      return {
+        ...local,
+        fallbackReason: reason,
+        elapsedMs: Math.max(1, Date.now() - t0),
+      }
     }
   }
 
-  return optimizeRoomLayout(project, goal, lang)
+  return optimizeRoomLayout(project, goal, lang, trimmedPrompt)
 }

@@ -15,8 +15,8 @@
   },
   "include": [
     ".lecodes/types/**/*.d.ts",
-    "**/*.ts",
-    "**/*.js"
+    "main.ts",
+    "src/**/*.ts"
   ],
   "exclude": [
     "node_modules",

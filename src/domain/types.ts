@@ -181,6 +181,9 @@ export interface AiOptimizationResult {
   placements: ProposedPlacement[]
   palette?: PaletteSuggestion
   fallbackReason?: string
+  movedCount?: number
+  elapsedMs?: number
+  customPrompt?: string
 }
 
 export interface AppSettings {

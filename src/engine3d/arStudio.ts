@@ -1,3 +1,4 @@
+import { getCatalogSpec } from "../domain/catalog"
 import type { ArSessionMode, FurnitureItem } from "../domain/types"
 import { kindName, t } from "../i18n"
 import { activeProjectSig, selectedItemSig, updateActiveRoomSpec } from "../state/store"
@@ -45,22 +46,23 @@ export const launchArSession = async (
   }
 
   const project = activeProjectSig.value
+  const nonDecorFallback = project.items.find((i) => !getCatalogSpec(i.kind).isFloorDecor) ?? project.items[0] ?? null
   const targetItem: FurnitureItem | null =
-    mode === "item" ? (selectedItemSig.value ?? project.items[0] ?? null) : null
+    mode === "item" ? (selectedItemSig.value ?? nonDecorFallback) : null
 
   const arScene = new ARScene({
     mode: "world",
-    rootDistance: mode === "diorama" ? 0.75 : 1.4,
-    environmentIntensity: 24000,
+    rootDistance: mode === "diorama" ? 0.75 : 1.5,
+    environmentIntensity: 22000,
   })
   arScene.showPlanes = true
 
+  // Shadows disabled in AR to keep 60fps camera tracking smooth on mobile GPUs
   const sun = Light.sun({
     direction: [-0.35, -0.85, 0.4],
-    intensity: 90000,
+    intensity: 85000,
     color: "#FFFBF2",
-    shadowsQuality: 1,
-    shadowDistance: 12,
+    shadowsQuality: 0,
   })
   arScene.add(sun)
 
@@ -114,18 +116,18 @@ export const launchArSession = async (
       shell.walls.east.scale = [1, 0.14, 1]
       holder.add(shell.root)
       for (const item of project.items) {
-        const built = buildFurnitureNode(item, false)
+        const built = buildFurnitureNode(item, false, true)
         holder.add(built.root)
       }
       holder.scale = 0.1 // 1:10 architectural scale model
       anchor.add(holder)
       controlsHandle = arScene.addControls(holder, { minScale: 0.04, maxScale: 0.32 })
     } else if (mode === "item" && targetItem) {
-      const built = buildFurnitureNode({ ...targetItem, x: 0, z: 0, rotationDeg: 0 }, false)
+      const built = buildFurnitureNode({ ...targetItem, x: 0, z: 0, rotationDeg: 0 }, false, true)
       holder.add(built.root)
       holder.scale = 1.0 // True 1:1 physical metres
       anchor.add(holder)
-      controlsHandle = arScene.addControls(holder, { minScale: 0.8, maxScale: 1.2 })
+      controlsHandle = arScene.addControls(holder, { minScale: 0.7, maxScale: 1.3 })
     }
 
     contentNode = holder
@@ -176,25 +178,61 @@ export const launchArSession = async (
     }
   }
 
+  let hitTestBusy = false
+
+  const placeInFrontFallback = (): void => {
+    const firstPlane = arScene.planes[0]
+    if (firstPlane) {
+      placeContentAtPose({
+        position: firstPlane.center,
+        rotation: [0, 0, 0, 1],
+      })
+      return
+    }
+    // Instant world-space fallback right in front of the viewer if plane detection hasn't locked yet
+    const camPos = arScene.camera.position
+    const dist = mode === "diorama" ? 0.85 : 1.7
+    const floorY = camPos.y - (mode === "diorama" ? 0.35 : 0.95)
+    placeContentAtPose({
+      position: new Vec3(camPos.x, floorY, camPos.z - dist),
+      rotation: [0, 0, 0, 1],
+    })
+  }
+
   arScene.addEventListener("plane", () => {
-    planesFoundSig.value = arScene.planes.length
+    const count = arScene.planes.length
+    if (count !== planesFoundSig.value) {
+      planesFoundSig.value = count
+    }
   })
 
   // Tap on camera surface triggers AR hitTest for placement or tape points
   arScene.addEventListener("click", (ev) => {
+    if (hitTestBusy) return
     if (mode !== "tape" && placedSig.value) return
+    hitTestBusy = true
     arScene
       .hitTest(ev.clientX, ev.clientY, "any")
       .then((hits) => {
         const hit = hits[0]
-        if (!hit) return
+        if (!hit) {
+          if (mode !== "tape") {
+            placeInFrontFallback()
+          }
+          return
+        }
         if (mode === "tape") {
           handleTapeTap(hit.pose.position)
         } else {
           placeContentAtPose(hit.pose)
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (mode !== "tape") placeInFrontFallback()
+      })
+      .finally(() => {
+        hitTestBusy = false
+      })
   })
 
   // Floating native AR HUD over camera feed
@@ -317,6 +355,23 @@ export const launchArSession = async (
                   haptic("success")
                   toast(t("arMeasurementApplied", { cm: cmVal }))
                   Router.pop()
+                }),
+            )
+          }
+          if (mode !== "tape" && !placedSig.value) {
+            btns.push(
+              UIButton(UIText(() => t("arPlaceHereBtn")).style({ color: "#FFFFFF", fontSize: 13, fontWeight: 700 }))
+                .named("ar-place-here-btn")
+                .style({
+                  bgColor: colors.accent,
+                  borderRadius: 12,
+                  px: 16,
+                  py: 11,
+                  pointerEvents: "all",
+                  $pressed: { opacity: 0.8 },
+                })
+                .onClick(() => {
+                  placeInFrontFallback()
                 }),
             )
           }

@@ -9,6 +9,7 @@ export interface BuiltFurnitureNode {
   errorRing: Node
   lampLight?: Light
   lampShadeMat?: Material
+  lampGlowNode?: Node
 }
 
 const woodMat = (color: string, roughness = 0.62): Material =>
@@ -93,7 +94,11 @@ const buildRing = (w: number, d: number, color: string, y: number): Node => {
  * All dimensions strictly match item.width (X), item.height (Y), item.depth (Z), with floor at Y = 0
  * and front facing +Z.
  */
-export const buildFurnitureNode = (item: FurnitureItem, eveningMode: boolean): BuiltFurnitureNode => {
+export const buildFurnitureNode = (
+  item: FurnitureItem,
+  eveningMode: boolean,
+  disableShadows = false,
+): BuiltFurnitureNode => {
   const root = new Node()
   root.name = `furn:${item.id}`
   root.position = [item.x, 0, item.z]
@@ -108,9 +113,11 @@ export const buildFurnitureNode = (item: FurnitureItem, eveningMode: boolean): B
   const darkWood = woodMat("#4E3B2C", 0.58)
   const darkMetal = metalMat(item.accentColor || "#2A2E35", 0.36)
   const lightMetal = metalMat("#C9B28B", 0.28)
+  const cast = !disableShadows
 
   let lampLight: Light | undefined
   let lampShadeMat: Material | undefined
+  let lampGlowNode: Node | undefined
 
   switch (item.kind) {
     case "sofa": {
@@ -401,22 +408,61 @@ export const buildFurnitureNode = (item: FurnitureItem, eveningMode: boolean): B
       const baseR = Math.min(W, D) * 0.42
       const shadeR = Math.min(W, D) * 0.46
       const shadeH = 0.32
-      addCyl(root, baseR, 0.035, [0, 0.018, 0], darkMetal)
-      addCyl(root, 0.016, H - shadeH * 0.8, [0, (H - shadeH * 0.8) * 0.5, 0], lightMetal)
+      addCyl(root, baseR, 0.035, [0, 0.018, 0], darkMetal, cast)
+      addCyl(root, 0.016, H - shadeH * 0.8, [0, (H - shadeH * 0.8) * 0.5, 0], lightMetal, cast)
       lampShadeMat = Material.lit({
         color: item.color,
-        roughness: 0.78,
+        roughness: 0.72,
         metallic: 0.0,
-        emissive: eveningMode ? "#FFD79E" : "#3A3126",
+        emissive: eveningMode ? "#FFB84D" : "#2A241C",
       })
       addCyl(root, shadeR, shadeH, [0, H - shadeH * 0.5, 0], lampShadeMat, false)
-      // Real Filament point light inside the shade
-      lampLight = Light.point({
-        color: "#FFCA86",
-        intensity: eveningMode ? 4800 : 120,
-        range: 6.5,
+
+      // Unlit warm glow group (bulb + glowing shade shell + soft floor light pool) toggled in sunset/evening
+      lampGlowNode = new Node()
+      const bulbMat = Material.unlit({ color: "#FFF7D6" })
+      const bulb = Mesh.sphere({
+        radius: shadeR * 0.36,
+        widthSegments: 12,
+        heightSegments: 10,
+        position: [0, H - shadeH * 0.52, 0],
+        material: bulbMat,
+        castShadows: false,
+        receiveShadows: false,
       })
-      lampLight.position = [0, H - shadeH * 0.55, 0]
+      const shadeGlowMat = Material.unlit({ color: "#FFD078CC", transparent: true, doubleSided: true })
+      const shadeGlow = Mesh.cylinder({
+        radiusTop: shadeR * 1.04,
+        radiusBottom: shadeR * 1.08,
+        edges: 18,
+        scale: [1, shadeH * 1.02, 1],
+        position: [0, H - shadeH * 0.5, 0],
+        material: shadeGlowMat,
+        castShadows: false,
+        receiveShadows: false,
+      })
+      const floorPoolMat = Material.unlit({ color: "#FFB74D42", transparent: true, doubleSided: true })
+      const floorPool = Mesh.cylinder({
+        radiusTop: 0.92,
+        radiusBottom: 0.92,
+        edges: 24,
+        scale: [1, 0.004, 1],
+        position: [0, 0.015, 0],
+        material: floorPoolMat,
+        castShadows: false,
+        receiveShadows: false,
+      })
+      lampGlowNode.add(bulb, shadeGlow, floorPool)
+      lampGlowNode.visible = eveningMode
+      root.add(lampGlowNode)
+
+      // High-output warm Filament point light so surrounding walls/sofa visibly catch warm light
+      lampLight = Light.point({
+        color: "#FFAE45",
+        intensity: eveningMode ? 28000 : 0,
+        range: 8.5,
+      })
+      lampLight.position = [0, H - shadeH * 0.38, 0]
       root.add(lampLight)
       break
     }
@@ -474,5 +520,6 @@ export const buildFurnitureNode = (item: FurnitureItem, eveningMode: boolean): B
     errorRing,
     lampLight,
     lampShadeMat,
+    lampGlowNode,
   }
 }
