@@ -45,6 +45,7 @@ export interface GeneratedFurnitureItemSpec {
   z: number
   rotationDeg: number
   color?: string
+  accentColor?: string
 }
 
 export interface GenerateRoomAiServerResponse {
@@ -116,8 +117,13 @@ export async function generateRoomFromPrompt(
     "Choose 4 to 8 furniture items strictly from these allowed kinds: sofa, corner_sofa, armchair, coffee_table, tv_stand, rug, bed_double, nightstand, wardrobe, desk, office_chair, bookshelf, floor_lamp, plant.",
     "Include 1 'floor_lamp' whenever budget allows so Evening lighting looks warm and atmospheric.",
     "Keep every item completely inside the walls with zero overlaps (rugs can sit under coffee_table/sofa/bed), keep at least 0.85m clear inside the doorWall opening, place desks near windowWall when possible, and respect targetBudgetRub.",
-    "wallColor must be one of: #EFECE4, #E7E2D6, #E4EAE6, #E5E8EE, #EDE2DC, #D7DBE0. floorStyle must be 'oak' | 'walnut' | 'concrete'.",
-    "rotationDeg must be a multiple of 45 (0 faces +Z, 90 faces +X, 180 faces -Z, 270 faces -X). Optional item color must be a tasteful hex color.",
+    "Make the requested interior style IMMEDIATELY recognizable through wallColor (any tasteful hex #RRGGBB!), floorStyle ('oak' | 'walnut' | 'concrete'), and furniture color/accentColor:",
+    "- Loft / Industrial: raw brick terracotta (#8C4A3A) or industrial charcoal concrete (#4A4F57) walls, 'concrete' floor, cognac leather sofa (#9E5233), matte black/charcoal shelving & tables (#2B2E34), warm amber lamp (#D9A05B).",
+    "- Scandi / Minimal: warm alabaster (#EFECE4) walls, 'oak' floor, muted sage/sand textiles (#7A8B82, #CFC6B8).",
+    "- Dark Modern / Gamer / Cyberpunk: deep graphite/midnight (#242A36) walls, 'concrete' or 'walnut' floor, dark charcoal furniture (#2D313B) with vivid accents (#7C5CFF, #E05A47, #2EC4B6).",
+    "- Cozy / Japandi: warm clay/sand (#DDD0BC) walls, 'walnut' or 'oak' floor, warm terracotta/olive tones.",
+    "- Classic / Luxury: deep emerald (#2E4740) or warm taupe (#C9BEB0) walls, 'walnut' floor, cream/velvet/brass tones.",
+    "rotationDeg must be a multiple of 45 (0 faces +Z, 90 faces +X, 180 faces -Z, 270 faces -X). Always provide explicit hex color and accentColor for every item matching the requested style.",
     langPrompt,
   ].join(" ")
 

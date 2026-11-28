@@ -19,7 +19,9 @@ import {
   type GenerateRoomAiRequest,
 } from "./designer.server"
 
-const ALLOWED_WALLS = new Set(["#EFECE4", "#E7E2D6", "#E4EAE6", "#E5E8EE", "#EDE2DC", "#D7DBE0"])
+const HEX_RE = /^#[0-9A-Fa-f]{6}$/
+const validHex = (val: string | undefined, fallback: string): string =>
+  val && HEX_RE.test(val) ? val : fallback
 const VALID_KINDS = new Set<FurnitureKind>(FURNITURE_CATALOG.map((c) => c.kind))
 
 export interface GeneratedRoomResult {
@@ -101,9 +103,9 @@ export const runHybridRoomOptimization = async (
         elapsedMs: Math.max(1, Date.now() - t0),
         customPrompt: trimmedPrompt || undefined,
         palette: {
-          wallColor: ALLOWED_WALLS.has(res.wallColor) ? res.wallColor : "#EFECE4",
+          wallColor: validHex(res.wallColor, "#EFECE4"),
           floorStyle: res.floorStyle === "walnut" || res.floorStyle === "concrete" ? res.floorStyle : "oak",
-          accentHex: /^#[0-9A-Fa-f]{6}$/.test(res.accentHex) ? res.accentHex : "#D95D39",
+          accentHex: validHex(res.accentHex, "#D95D39"),
         },
       }
     } catch (err) {
@@ -127,9 +129,9 @@ const buildItemFromSpec = (
   z = 0,
   rotationDeg = 0,
   color?: string,
+  accentColor?: string,
 ): FurnitureItem => {
   const spec = getCatalogSpec(kind)
-  const validColor = color && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : spec.defaultColor
   return {
     id: `ai-${kind}-${idx}-${Date.now().toString(36).slice(-3)}`,
     kind,
@@ -139,8 +141,8 @@ const buildItemFromSpec = (
     width: spec.defaultWidth,
     depth: spec.defaultDepth,
     height: spec.defaultHeight,
-    color: validColor,
-    accentColor: spec.defaultAccent,
+    color: validHex(color, spec.defaultColor),
+    accentColor: validHex(accentColor, spec.defaultAccent),
     priceRub: spec.defaultPriceRub,
     owned: false,
   }
@@ -193,10 +195,23 @@ const generateRoomOnDevice = (req: GenerateRoomAiRequest, fallbackReason?: strin
     kinds = kinds.slice(0, 5)
   }
 
-  const wallColor = isLoft ? "#D7DBE0" : isCozy ? "#EDE2DC" : isOffice ? "#E4EAE6" : "#EFECE4"
+  const wallColor = isLoft ? "#6D4439" : isCozy ? "#DDD0BC" : isOffice ? "#DCE3DE" : "#EFECE4"
   const floorStyle: FloorStyle = isLoft ? "concrete" : isOffice ? "walnut" : "oak"
 
-  const rawItems = kinds.map((k, idx) => buildItemFromSpec(k, idx))
+  const rawItems = kinds.map((k, idx) => {
+    if (!isLoft) return buildItemFromSpec(k, idx)
+    const loftColor =
+      k === "sofa" || k === "corner_sofa" || k === "armchair"
+        ? "#9E5233"
+        : k === "rug"
+          ? "#4B4E54"
+          : k === "floor_lamp"
+            ? "#D9A05B"
+            : k === "plant"
+              ? "#3E6B4C"
+              : "#2C2F36"
+    return buildItemFromSpec(k, idx, 0, 0, 0, loftColor, "#22252A")
+  })
   const draft = createEmptyRoomProject(
     "draft-ai",
     req.language === "ru" ? defaultNameRu : defaultNameEn,
@@ -252,7 +267,7 @@ export const generateRoomWithAi = async (
         throw new Error("AI returned too few furniture items")
       }
 
-      const wallColor = ALLOWED_WALLS.has(res.wallColor) ? res.wallColor : "#EFECE4"
+      const wallColor = validHex(res.wallColor, "#EFECE4")
       const floorStyle: FloorStyle =
         res.floorStyle === "walnut" || res.floorStyle === "concrete" ? res.floorStyle : "oak"
 
@@ -270,7 +285,15 @@ export const generateRoomWithAi = async (
       draft.targetBudgetRub = req.targetBudgetRub
 
       const builtItems = validSpecs.map((spec, idx) => {
-        const base = buildItemFromSpec(spec.kind, idx, spec.x, spec.z, spec.rotationDeg, spec.color)
+        const base = buildItemFromSpec(
+          spec.kind,
+          idx,
+          spec.x,
+          spec.z,
+          spec.rotationDeg,
+          spec.color,
+          spec.accentColor,
+        )
         const clamped = clampItemToRoom(base, draft.room, 0.04)
         return { ...base, x: clamped.x, z: clamped.z }
       })
