@@ -2,7 +2,7 @@ import { formatMoney } from "../domain/budget"
 import { CATALOG_CATEGORIES, FURNITURE_CATALOG } from "../domain/catalog"
 import type { FurnitureCategory } from "../domain/types"
 import { kindName, t } from "../i18n"
-import { activeProjectSig, addFurnitureToActiveRoom, settingsSig } from "../state/store"
+import { activeProjectSig, addFurnitureToActiveRoom, projectRevisionSig, settingsSig } from "../state/store"
 import { haptic } from "../theme/haptics"
 import { colors } from "../theme/tokens"
 import { SectionTitle, StatusBadge } from "./components"
@@ -52,6 +52,7 @@ export const createCatalogScreen = (opts: { onOpenStudio3D: () => void }): UIScr
       // Furniture list
       UIScrollable(
         UIColumn(() => {
+          void projectRevisionSig.value
           const cat = activeCatSig.value
           const cur = settingsSig.value.currency
           const proj = activeProjectSig.value

@@ -114,6 +114,7 @@ export async function generateRoomFromPrompt(
     "Room center is (0, 0). X goes from -width/2 to +width/2. Z goes from -depth/2 to +depth/2.",
     "North wall is z = -depth/2, South is z = +depth/2, West is x = -width/2, East is x = +width/2.",
     "Choose 4 to 8 furniture items strictly from these allowed kinds: sofa, corner_sofa, armchair, coffee_table, tv_stand, rug, bed_double, nightstand, wardrobe, desk, office_chair, bookshelf, floor_lamp, plant.",
+    "Include 1 'floor_lamp' whenever budget allows so Evening lighting looks warm and atmospheric.",
     "Keep every item completely inside the walls with zero overlaps (rugs can sit under coffee_table/sofa/bed), keep at least 0.85m clear inside the doorWall opening, place desks near windowWall when possible, and respect targetBudgetRub.",
     "wallColor must be one of: #EFECE4, #E7E2D6, #E4EAE6, #E5E8EE, #EDE2DC, #D7DBE0. floorStyle must be 'oak' | 'walnut' | 'concrete'.",
     "rotationDeg must be a multiple of 45 (0 faces +Z, 90 faces +X, 180 faces -Z, 270 faces -X). Optional item color must be a tasteful hex color.",

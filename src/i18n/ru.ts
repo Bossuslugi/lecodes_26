@@ -10,6 +10,7 @@ export const RU = {
   // Projects screen
   activeProject: "АКТИВНЫЙ ПРОЕКТ",
   openStudio3D: "Открыть 3D-студию",
+  generateRoomAiBtn: "Создать комнату с AI",
   openArTape: "AR-рулетка",
   newRoom: "Новая комната",
   editRoom: "Параметры комнаты",

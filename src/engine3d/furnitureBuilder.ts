@@ -12,14 +12,26 @@ export interface BuiltFurnitureNode {
   lampGlowNode?: Node
 }
 
+// Cache immutable PBR materials by key to avoid redundant GPU shader/material allocations across room rebuilds & AR
+const materialCache = new Map<string, Material>()
+
+const cachedMat = (key: string, factory: () => Material): Material => {
+  let mat = materialCache.get(key)
+  if (!mat) {
+    mat = factory()
+    materialCache.set(key, mat)
+  }
+  return mat
+}
+
 const woodMat = (color: string, roughness = 0.62): Material =>
-  Material.lit({ color, roughness, metallic: 0.04 })
+  cachedMat(`wood:${color}:${roughness}`, () => Material.lit({ color, roughness, metallic: 0.04 }))
 
 const metalMat = (color: string, roughness = 0.34): Material =>
-  Material.lit({ color, roughness, metallic: 0.78 })
+  cachedMat(`metal:${color}:${roughness}`, () => Material.lit({ color, roughness, metallic: 0.78 }))
 
 const fabricMat = (color: string): Material =>
-  Material.lit({ color, map: getFabricTexture(), roughness: 0.88, metallic: 0.0 })
+  cachedMat(`fabric:${color}`, () => Material.lit({ color, map: getFabricTexture(), roughness: 0.88, metallic: 0.0 }))
 
 const addBox = (
   parent: Node,

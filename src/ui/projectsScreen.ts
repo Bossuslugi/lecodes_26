@@ -167,6 +167,36 @@ export const createProjectsScreen = (opts: {
             { name: "projects-open-3d-btn", icon: ICONS.orbit, fullWidth: true },
           ),
 
+          // Highlighted AI Room Generator CTA right on the main screen
+          UIButton(
+            UIRow(
+              UIImage(ICONS.sparkles).style({ width: 16, height: 16, tintColor: colors.accent }),
+              UIText(() => t("generateRoomAiBtn")).style({
+                color: colors.accent,
+                fontSize: 14,
+                fontWeight: 700,
+              }),
+            ).style({ alignItems: "center", justifyContent: "center", gap: 8 }),
+          )
+            .named("projects-ai-room-btn")
+            .style({
+              bgColor: colors.accentSoft,
+              borderColor: colors.accent,
+              borderWidth: 1,
+              borderRadius: 13,
+              py: 12,
+              px: 16,
+              mt: 8,
+              alignSelf: "stretch",
+              alignItems: "center",
+              justifyContent: "center",
+              $pressed: { opacity: 0.82 },
+            })
+            .onClick(() => {
+              haptic("selection")
+              wizard.openCreate()
+            }),
+
           // Secondary quick actions: AR Laser Tape + Room Settings
           UIRow(
             UIBox(

@@ -12,6 +12,7 @@ export const EN: Record<TranslationKey, string> = {
   // Projects screen
   activeProject: "ACTIVE PROJECT",
   openStudio3D: "Open 3D Studio",
+  generateRoomAiBtn: "Generate Room with AI",
   openArTape: "AR Tape",
   newRoom: "New Room",
   editRoom: "Room Settings",
