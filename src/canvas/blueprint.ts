@@ -1,6 +1,6 @@
 import { formatMoney } from "../domain/budget"
 import { getCatalogSpec } from "../domain/catalog"
-import { getOpeningWorld, rotateLocalXZ } from "../domain/geometry"
+import { getOpeningWorld, getRoomCutoutBounds, rotateLocalXZ } from "../domain/geometry"
 import type {
   BudgetSummary,
   CurrencyCode,
@@ -211,6 +211,39 @@ export const drawBlueprintToCanvas = (
   for (let z = 0.5; z < project.room.depth; z += 0.5) {
     const py = roomTop + z * scale
     canvas.beginPath().moveTo(roomLeft, py).lineTo(roomLeft + roomPxW, py).stroke()
+  }
+
+  // Optional L-shaped structural corner cutout
+  const cutout = getRoomCutoutBounds(project.room)
+  if (cutout) {
+    const cx0 = toX(cutout.minX)
+    const cy0 = toY(cutout.minZ)
+    const cwPx = (cutout.maxX - cutout.minX) * scale
+    const cdPx = (cutout.maxZ - cutout.minZ) * scale
+    canvas.fillStyle = bg
+    canvas.fillRect(cx0, cy0, cwPx, cdPx)
+    canvas.strokeStyle = dark ? "rgba(255,255,255,0.16)" : "rgba(23,25,28,0.18)"
+    canvas.lineWidth = 1
+    for (let d = -cdPx; d < cwPx + cdPx; d += 10) {
+      const x1 = Math.max(cx0, cx0 + d)
+      const y1 = Math.max(cy0, cy0 - d)
+      const x2 = Math.min(cx0 + cwPx, cx0 + d + cdPx)
+      const y2 = Math.min(cy0 + cdPx, cy0 + cdPx - (x2 - (cx0 + d) - cdPx) * 0)
+      void y2
+      const sx1 = Math.max(cx0, cx0 + d)
+      const sy1 = cy0 + Math.max(0, -d)
+      const sx2 = Math.min(cx0 + cwPx, cx0 + d + cdPx)
+      const sy2 = cy0 + Math.min(cdPx, cwPx - d)
+      if (sx2 > sx1 && sy2 > sy1) {
+        canvas.beginPath().moveTo(sx1, sy1).lineTo(sx2, sy2).stroke()
+      }
+      void x1
+      void y1
+      void x2
+    }
+    canvas.strokeStyle = wallStroke
+    canvas.lineWidth = 3
+    canvas.strokeRect(cx0, cy0, cwPx, cdPx)
   }
 
   // Door swing clearance arc

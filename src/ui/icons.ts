@@ -75,17 +75,22 @@ export const furnitureIcon = (kind: FurnitureKind): IconSource => {
     case "corner_sofa":
       return ICONS.sofa
     case "armchair":
+    case "bean_bag":
     case "dining_chair":
       return ICONS.armchair
     case "ottoman":
     case "nightstand":
     case "dresser":
+    case "fridge":
+    case "washing_machine":
       return ICONS.box
     case "coffee_table":
     case "side_table":
+    case "console_table":
     case "kitchen_island":
       return ICONS.table
     case "dining_table":
+    case "kitchen_unit":
       return ICONS.utensils
     case "tv_stand":
       return ICONS.tv
@@ -101,6 +106,7 @@ export const furnitureIcon = (kind: FurnitureKind): IconSource => {
     case "desk":
       return ICONS.monitor
     case "office_chair":
+    case "bar_stool":
       return ICONS.user
     case "bookshelf":
       return ICONS.library

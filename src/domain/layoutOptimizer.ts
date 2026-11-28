@@ -214,7 +214,9 @@ const priorityOf = (item: FurnitureItem): number => {
     case "sofa":
       return 1
     case "wardrobe":
+    case "kitchen_unit":
     case "kitchen_island":
+    case "fridge":
       return 2
     case "desk":
     case "dining_table":
@@ -222,13 +224,17 @@ const priorityOf = (item: FurnitureItem): number => {
     case "tv_stand":
     case "bookshelf":
     case "dresser":
+    case "console_table":
+    case "washing_machine":
       return 4
     case "office_chair":
     case "dining_chair":
+    case "bar_stool":
     case "nightstand":
     case "coffee_table":
       return 5
     case "armchair":
+    case "bean_bag":
     case "ottoman":
     case "side_table":
       return 6

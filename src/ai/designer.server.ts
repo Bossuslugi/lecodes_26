@@ -1,4 +1,4 @@
-import type { FloorStyle, FurnitureKind, Language, OptimizationGoal, ProposedPlacement, WallSide } from "../domain/types"
+import type { FloorStyle, FurnitureKind, Language, OptimizationGoal, ProposedPlacement, RoomShape, WallSide } from "../domain/types"
 
 export interface RoomAiRequest {
   language: Language
@@ -55,6 +55,9 @@ export interface GenerateRoomAiServerResponse {
   rejectReason?: string
   roomName: string
   summary: string
+  roomWidthM?: number
+  roomDepthM?: number
+  shape?: RoomShape
   wallColor: string
   floorStyle: FloorStyle
   items: GeneratedFurnitureItemSpec[]
@@ -68,6 +71,7 @@ export interface BlueprintAiServerResponse {
   roomWidthM: number
   roomDepthM: number
   roomHeightM: number
+  shape?: RoomShape
   doorWall: WallSide
   windowWall: WallSide
   wallColor: string
@@ -75,8 +79,8 @@ export interface BlueprintAiServerResponse {
   items: GeneratedFurnitureItemSpec[]
 }
 
-const ALL_22_KINDS =
-  "sofa, corner_sofa, armchair, ottoman, coffee_table, side_table, tv_stand, rug, bed_double, bed_single, nightstand, dresser, wardrobe, dining_table, dining_chair, kitchen_island, desk, office_chair, bookshelf, floor_lamp, plant, mirror_floor"
+const ALL_28_KINDS =
+  "sofa, corner_sofa, armchair, bean_bag, ottoman, coffee_table, side_table, console_table, tv_stand, rug, bed_double, bed_single, nightstand, dresser, wardrobe, dining_table, dining_chair, kitchen_island, kitchen_unit, fridge, bar_stool, washing_machine, desk, office_chair, bookshelf, floor_lamp, plant, mirror_floor"
 
 /**
  * LeCodes Server AI endpoint (`*.server.ts`).
@@ -137,7 +141,8 @@ export async function generateRoomFromPrompt(
     "Room center is (0, 0). X goes from -width/2 to +width/2. Z goes from -depth/2 to +depth/2.",
     "North wall is z = -depth/2, South is z = +depth/2, West is x = -width/2, East is x = +width/2.",
     "FIRST validate the user's prompt: if it is NOT about interior design, room layout, apartment planning, furniture, or room style (for example: writing code/algorithms like quicksort, math problems, recipes, essays, politics, or gibberish), set rejected: true, write a polite explanation in rejectReason saying Planiro 3D only designs rooms and interiors, and return items: []. Otherwise set rejected: false.",
-    `Choose 4 to 9 furniture items strictly from these 22 allowed kinds: ${ALL_22_KINDS}.`,
+    "If the prompt explicitly mentions an area or dimensions (e.g. '12м', '12 м²', '3x4', '20 кв.м'), set roomWidthM and roomDepthM to match that area (e.g. 12m² -> 4.0 x 3.0m) and place all items inside THOSE bounds! If the prompt mentions an L-shaped room ('Г-образная', 'L-shape'), set shape: 'l_left' or 'l_right', else 'rect'.",
+    `Choose 4 to 9 furniture items strictly from these 28 allowed kinds: ${ALL_28_KINDS}.`,
     "Include 1 'floor_lamp' whenever budget allows so Evening lighting looks warm and atmospheric.",
     "Keep every item completely inside the walls with zero overlaps (rugs can sit under coffee_table/sofa/bed), keep at least 0.85m clear inside the doorWall opening, place desks near windowWall when possible, and respect targetBudgetRub.",
     "Make the requested interior style IMMEDIATELY recognizable through wallColor (any tasteful hex #RRGGBB!), floorStyle ('oak' | 'walnut' | 'concrete'), and furniture color/accentColor:",
@@ -189,7 +194,7 @@ export async function importRoomFromBlueprint(
     "Read room dimensions in meters from any visible numbers/proportions (clamp roomWidthM and roomDepthM to 2.2..9.0, roomHeightM to 2.5..3.4; if multiple rooms appear, model the primary/largest living room or studio room).",
     "Identify doorWall and windowWall ('north' | 'south' | 'west' | 'east', where top of image = north, bottom = south, left = west, right = east).",
     "Room center is (0, 0). X goes from -roomWidthM/2 to +roomWidthM/2, Z goes from -roomDepthM/2 to +roomDepthM/2.",
-    `Reconstruct visible furniture on the plan (or furnish cleanly if the blueprint is empty) using 4 to 9 items strictly from these 22 allowed kinds: ${ALL_22_KINDS}.`,
+    `Reconstruct visible furniture on the plan (or furnish cleanly if the blueprint is empty) using 4 to 9 items strictly from these 28 allowed kinds: ${ALL_28_KINDS}.`,
     "Include 1 'floor_lamp' when appropriate, ensure zero overlaps (except rugs under sofa/table/bed), keep 0.85m clear inside doorWall, and set tasteful hex wallColor, floorStyle ('oak'|'walnut'|'concrete'), and item color/accentColor.",
     langPrompt,
   ].join(" ")

@@ -8,6 +8,8 @@ export type AiMode = "auto" | "offline"
 
 export type WallSide = "north" | "south" | "west" | "east"
 
+export type RoomShape = "rect" | "l_left" | "l_right"
+
 export type FloorStyle = "oak" | "walnut" | "concrete"
 
 export type TimeOfDay = "morning" | "noon" | "sunset" | "evening"
@@ -22,9 +24,11 @@ export type FurnitureKind =
   | "sofa"
   | "corner_sofa"
   | "armchair"
+  | "bean_bag"
   | "ottoman"
   | "coffee_table"
   | "side_table"
+  | "console_table"
   | "tv_stand"
   | "rug"
   | "bed_double"
@@ -35,6 +39,10 @@ export type FurnitureKind =
   | "dining_table"
   | "dining_chair"
   | "kitchen_island"
+  | "kitchen_unit"
+  | "fridge"
+  | "bar_stool"
+  | "washing_machine"
   | "desk"
   | "office_chair"
   | "bookshelf"
@@ -57,6 +65,8 @@ export interface RoomSpec {
   depth: number
   /** Ceiling height along Y axis in meters (2.3..3.8) */
   height: number
+  /** Optional non-rectangular architectural L-shape corner cutout */
+  shape?: RoomShape
   wallColor: string
   floorStyle: FloorStyle
   door: WallOpening

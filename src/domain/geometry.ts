@@ -163,22 +163,58 @@ export const obbDistance = (
   return best
 }
 
-/** True if all 4 corners of the rotated OBB lie within room wall bounds. */
+/** Optional structural corner cutout bounds for L-shaped non-rectangular rooms. */
+export const getRoomCutoutBounds = (
+  room: Pick<RoomSpec, "width" | "depth" | "shape">,
+): Bounds2D | null => {
+  if (!room.shape || room.shape === "rect") return null
+  const hw = room.width * 0.5
+  const hd = room.depth * 0.5
+  const cw = room.width * 0.36
+  const cd = room.depth * 0.36
+  if (room.shape === "l_left") {
+    return { minX: -hw, maxX: -hw + cw, minZ: -hd, maxZ: -hd + cd }
+  }
+  return { minX: hw - cw, maxX: hw, minZ: -hd, maxZ: -hd + cd }
+}
+
+/** Exact usable floor area in m², accounting for L-shape corner cutout when present. */
+export const getRoomFloorAreaSqm = (room: Pick<RoomSpec, "width" | "depth" | "shape">): number => {
+  const full = room.width * room.depth
+  const c = getRoomCutoutBounds(room)
+  if (!c) return Math.max(0.5, full)
+  return Math.max(0.5, full - (c.maxX - c.minX) * (c.maxZ - c.minZ))
+}
+
+/** True if all 4 corners of the rotated OBB lie within room wall bounds (and outside any L-shape cutout). */
 export const isItemInsideRoom = (
   item: Pick<FurnitureItem, "x" | "z" | "width" | "depth" | "rotationDeg">,
-  room: Pick<RoomSpec, "width" | "depth">,
+  room: Pick<RoomSpec, "width" | "depth" | "shape">,
   tolerance = 0.02,
 ): boolean => {
   const b = getItemWorldBounds(item)
   const hw = room.width * 0.5 + tolerance
   const hd = room.depth * 0.5 + tolerance
-  return b.minX >= -hw && b.maxX <= hw && b.minZ >= -hd && b.maxZ <= hd
+  if (!(b.minX >= -hw && b.maxX <= hw && b.minZ >= -hd && b.maxZ <= hd)) return false
+
+  const cutout = getRoomCutoutBounds(room)
+  if (cutout) {
+    const cutBox = {
+      x: (cutout.minX + cutout.maxX) * 0.5,
+      z: (cutout.minZ + cutout.maxZ) * 0.5,
+      width: cutout.maxX - cutout.minX,
+      depth: cutout.maxZ - cutout.minZ,
+      rotationDeg: 0,
+    }
+    if (obbIntersects(item, cutBox, -tolerance)) return false
+  }
+  return true
 }
 
-/** Shift item center minimally so its rotated footprint remains inside the room walls. */
+/** Shift item center minimally so its rotated footprint remains inside the room walls and outside L-cutout. */
 export const clampItemToRoom = (
   item: Pick<FurnitureItem, "x" | "z" | "width" | "depth" | "rotationDeg">,
-  room: Pick<RoomSpec, "width" | "depth">,
+  room: Pick<RoomSpec, "width" | "depth" | "shape">,
   wallPadding = 0.02,
 ): Vec2D => {
   const b = getItemWorldBounds(item)
@@ -186,10 +222,30 @@ export const clampItemToRoom = (
   const halfSpanZ = (b.maxZ - b.minZ) * 0.5
   const maxX = Math.max(0, room.width * 0.5 - halfSpanX - wallPadding)
   const maxZ = Math.max(0, room.depth * 0.5 - halfSpanZ - wallPadding)
-  return {
-    x: clamp(item.x, -maxX, maxX),
-    z: clamp(item.z, -maxZ, maxZ),
+  let cx = clamp(item.x, -maxX, maxX)
+  let cz = clamp(item.z, -maxZ, maxZ)
+
+  const cutout = getRoomCutoutBounds(room)
+  if (cutout) {
+    const overlapX = cx - halfSpanX < cutout.maxX + wallPadding && cx + halfSpanX > cutout.minX - wallPadding
+    const overlapZ = cz - halfSpanZ < cutout.maxZ + wallPadding && cz + halfSpanZ > cutout.minZ - wallPadding
+    if (overlapX && overlapZ) {
+      const pushZ = cutout.maxZ + wallPadding + halfSpanZ
+      const pushX =
+        room.shape === "l_left"
+          ? cutout.maxX + wallPadding + halfSpanX
+          : cutout.minX - wallPadding - halfSpanX
+      const dz = Math.abs(pushZ - cz)
+      const dx = Math.abs(pushX - cx)
+      if (dx < dz && Math.abs(pushX) <= maxX) {
+        cx = pushX
+      } else {
+        cz = clamp(pushZ, -maxZ, maxZ)
+      }
+    }
   }
+
+  return { x: cx, z: cz }
 }
 
 /** Snap coordinates to grid (snapCm) and magnetically to nearby walls (<= 10 cm). */

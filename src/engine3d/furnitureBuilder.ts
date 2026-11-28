@@ -633,6 +633,111 @@ export const buildFurnitureNode = (
       addBox(root, [W * 0.5, H * 0.55, 0.025], [0, H * 0.28, -D * 0.32], darkMetal, false)
       break
     }
+
+    case "bean_bag": {
+      const r = Math.min(W, D) * 0.46
+      const body = Mesh.sphere({
+        radius: r,
+        widthSegments: 16,
+        heightSegments: 12,
+        scale: [1, (H * 0.65) / r, 1],
+        position: [0, H * 0.34, 0],
+        material: mainFabric,
+        castShadows: cast,
+        receiveShadows: true,
+      })
+      const back = Mesh.sphere({
+        radius: r * 0.65,
+        widthSegments: 14,
+        heightSegments: 10,
+        position: [0, H * 0.62, -r * 0.34],
+        material: mainFabric,
+        castShadows: cast,
+        receiveShadows: true,
+      })
+      root.add(body, back)
+      break
+    }
+
+    case "console_table": {
+      const topT = 0.04
+      addBox(root, [W, topT, D], [0, H - topT * 0.5, 0], mainWood, cast)
+      addBox(root, [W * 0.92, 0.024, D * 0.8], [0, H * 0.25, 0], mainWood, cast)
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addBox(
+            root,
+            [0.032, H - topT, 0.032],
+            [sx * (W * 0.5 - 0.05), (H - topT) * 0.5, sz * (D * 0.5 - 0.05)],
+            darkMetal,
+            cast,
+          )
+        }
+      }
+      break
+    }
+
+    case "kitchen_unit": {
+      const counterY = 0.9
+      const counterT = 0.045
+      const counterMat = cachedMat(`stone:${item.accentColor || "#E8E3DA"}`, () =>
+        Material.lit({ color: item.accentColor || "#E8E3DA", roughness: 0.28, metallic: 0.05 }),
+      )
+      // Lower cabinets + countertop
+      addBox(root, [W, counterY - counterT, D], [0, (counterY - counterT) * 0.5, 0], mainWood, cast)
+      addBox(root, [W + 0.02, counterT, D + 0.02], [0, counterY - counterT * 0.5, 0.01], counterMat, cast)
+      // Induction cooktop (left) + stainless sink (right)
+      addBox(root, [W * 0.32, 0.014, D * 0.68], [-W * 0.24, counterY + 0.007, 0], darkMetal, false)
+      addBox(root, [W * 0.28, 0.012, D * 0.6], [W * 0.24, counterY + 0.006, 0], metalMat("#B8C0C8", 0.22), false)
+      // Upper wall cabinets
+      const upperH = Math.min(0.68, H - counterY - 0.55)
+      if (upperH > 0.25) {
+        addBox(root, [W, upperH, D * 0.56], [0, H - upperH * 0.5, -D * 0.22], mainWood, cast)
+      }
+      break
+    }
+
+    case "fridge": {
+      const mat = cachedMat(`fridge:${item.color}`, () =>
+        Material.lit({ color: item.color, roughness: 0.28, metallic: 0.42 }),
+      )
+      addBox(root, [W, H, D], [0, H * 0.5, 0], mat, cast)
+      // Freezer split seam + vertical handle
+      addBox(root, [W + 0.006, 0.012, 0.01], [0, H * 0.34, D * 0.5 + 0.002], darkMetal, false)
+      addBox(root, [0.02, H * 0.36, 0.032], [W * 0.38, H * 0.64, D * 0.5 + 0.016], darkMetal, false)
+      break
+    }
+
+    case "bar_stool": {
+      const seatY = H - 0.05
+      addCyl(root, Math.min(W, D) * 0.46, 0.06, [0, seatY, 0], mainFabric, cast)
+      addCyl(root, 0.025, seatY - 0.04, [0, (seatY - 0.04) * 0.5 + 0.02, 0], darkMetal, cast)
+      addCyl(root, Math.min(W, D) * 0.38, 0.025, [0, 0.013, 0], darkMetal, cast)
+      addCyl(root, Math.min(W, D) * 0.32, 0.018, [0, seatY * 0.38, 0], lightMetal, false)
+      break
+    }
+
+    case "washing_machine": {
+      const bodyMat = cachedMat(`appliance:${item.color}`, () =>
+        Material.lit({ color: item.color, roughness: 0.32, metallic: 0.12 }),
+      )
+      addBox(root, [W, H, D], [0, H * 0.5, 0], bodyMat, cast)
+      // Front drum door ring
+      const drum = Mesh.cylinder({
+        radiusTop: W * 0.32,
+        radiusBottom: W * 0.32,
+        edges: 20,
+        scale: [1, 0.04, 1],
+        position: [0, H * 0.46, D * 0.5 + 0.015],
+        eulerAngles: [90, 0, 0],
+        material: darkMetal,
+        castShadows: false,
+      })
+      root.add(drum)
+      // Control strip on top front
+      addBox(root, [W * 0.88, H * 0.14, 0.015], [0, H * 0.88, D * 0.5 + 0.005], darkMetal, false)
+      break
+    }
   }
 
   const isDecor = getCatalogSpec(item.kind).isFloorDecor

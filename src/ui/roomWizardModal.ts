@@ -1,6 +1,6 @@
 import { generateRoomWithAi, importRoomFromBlueprintImage } from "../ai/advisorClient"
 import { WALL_PALETTE } from "../domain/catalog"
-import type { FloorStyle, WallSide } from "../domain/types"
+import type { FloorStyle, RoomShape, WallSide } from "../domain/types"
 import { t } from "../i18n"
 import { activeProjectSig, createRoomProject, settingsSig, updateActiveRoomSpec } from "../state/store"
 import { haptic } from "../theme/haptics"
@@ -25,11 +25,14 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
   const widthCmSig = signal(420)
   const depthCmSig = signal(380)
   const heightCmSig = signal(270)
+  const shapeSig = signal<RoomShape>("rect")
   const budgetRubSig = signal(160000)
   const wallColorSig = signal<string>(WALL_PALETTE[0]!)
   const floorStyleSig = signal<FloorStyle>("oak")
   const windowWallSig = signal<WallSide>("north")
+  const windowOffsetSig = signal<number>(0.5)
   const doorWallSig = signal<WallSide>("south")
+  const doorOffsetSig = signal<number>(0.25)
   const aiBusySig = signal(false)
   const bpBusySig = signal(false)
   const aiErrorSig = signal<string | null>(null)
@@ -82,11 +85,14 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
     widthCmSig.value = 420
     depthCmSig.value = 380
     heightCmSig.value = 270
+    shapeSig.value = "rect"
     budgetRubSig.value = 160000
     wallColorSig.value = WALL_PALETTE[0]!
     floorStyleSig.value = "oak"
     windowWallSig.value = "north"
+    windowOffsetSig.value = 0.5
     doorWallSig.value = "south"
+    doorOffsetSig.value = 0.25
     aiBriefText = ""
     aiBriefInput.value = ""
     aiBusySig.value = false
@@ -103,11 +109,14 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
     widthCmSig.value = Math.round(p.room.width * 100)
     depthCmSig.value = Math.round(p.room.depth * 100)
     heightCmSig.value = Math.round(p.room.height * 100)
+    shapeSig.value = p.room.shape ?? "rect"
     budgetRubSig.value = p.targetBudgetRub
     wallColorSig.value = p.room.wallColor
     floorStyleSig.value = p.room.floorStyle
     windowWallSig.value = p.room.window.wall
+    windowOffsetSig.value = p.room.window.offset < 0.38 ? 0.25 : p.room.window.offset > 0.62 ? 0.75 : 0.5
     doorWallSig.value = p.room.door.wall
+    doorOffsetSig.value = p.room.door.offset < 0.38 ? 0.25 : p.room.door.offset > 0.62 ? 0.75 : 0.5
     aiErrorSig.value = null
     openSig.value = true
   }
@@ -141,13 +150,16 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
       }
       createRoomProject({
         name: res.roomName,
-        width,
-        depth,
+        width: res.roomWidthM ?? width,
+        depth: res.roomDepthM ?? depth,
         height,
+        shape: res.shape ?? shapeSig.value,
         wallColor: res.wallColor,
         floorStyle: res.floorStyle,
         doorWall: doorWallSig.value,
+        doorOffset: doorOffsetSig.value,
         windowWall: windowWallSig.value,
+        windowOffset: windowOffsetSig.value,
         targetBudgetRub: budgetRubSig.value,
         items: res.items,
       })
@@ -217,10 +229,13 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
       width: Math.max(2.2, Math.min(9.0, widthCmSig.value / 100)),
       depth: Math.max(2.2, Math.min(9.0, depthCmSig.value / 100)),
       height: Math.max(2.3, Math.min(3.8, heightCmSig.value / 100)),
+      shape: shapeSig.value,
       wallColor: wallColorSig.value,
       floorStyle: floorStyleSig.value,
       doorWall: doorWallSig.value,
+      doorOffset: doorOffsetSig.value,
       windowWall: windowWallSig.value,
+      windowOffset: windowOffsetSig.value,
       targetBudgetRub: budgetRubSig.value,
     }
     if (modeSig.value === "create") {
@@ -446,7 +461,27 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
             }),
           ).style({ mt: 12, gap: 4 }),
 
-          // Wall color swatches
+          // Room shape selector (rectangular vs L-shaped corner cutout)
+          UIText(() => t("roomShapeLabel")).style({
+            color: colors.textMuted,
+            fontSize: 12,
+            fontWeight: 600,
+            mt: 14,
+            mb: 6,
+          }),
+          SegmentedControl<RoomShape>(
+            [
+              { value: "rect", label: () => t("shapeRect") },
+              { value: "l_left", label: () => t("shapeLLeft") },
+              { value: "l_right", label: () => t("shapeLRight") },
+            ],
+            () => shapeSig.value,
+            (v) => {
+              shapeSig.value = v
+            },
+          ),
+
+          // Scrollable Wall color swatches
           UIText(() => t("wallColorLabel")).style({
             color: colors.textMuted,
             fontSize: 12,
@@ -454,23 +489,26 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
             mt: 14,
             mb: 8,
           }),
-          UIRow(
-            ...WALL_PALETTE.map((hex) =>
-              UIButton(UIBox().style({ width: 1, height: 1 }))
-                .style({
-                  width: 34,
-                  height: 34,
-                  borderRadius: 99,
-                  bgColor: hex,
-                  borderColor: () => (wallColorSig.value === hex ? colors.accent : colors.border),
-                  borderWidth: () => (wallColorSig.value === hex ? 3 : 1),
-                })
-                .onClick(() => {
-                  wallColorSig.value = hex
-                  haptic("selection")
-                }),
-            ),
-          ).style({ gap: 10 }),
+          UIScrollable(
+            UIRow(
+              ...WALL_PALETTE.map((hex) =>
+                UIButton(UIBox().style({ width: 1, height: 1 }))
+                  .style({
+                    width: 34,
+                    height: 34,
+                    borderRadius: 99,
+                    bgColor: hex,
+                    borderColor: () => (wallColorSig.value === hex ? colors.accent : colors.border),
+                    borderWidth: () => (wallColorSig.value === hex ? 3 : 1),
+                    flexShrink: 0,
+                  })
+                  .onClick(() => {
+                    wallColorSig.value = hex
+                    haptic("selection")
+                  }),
+              ),
+            ).style({ gap: 10, pr: 8 }),
+          ).style({ scrollDirection: "horizontal", showScrollbar: false }),
 
           // Flooring selector
           UIText(() => t("floorStyleLabel")).style({
@@ -492,7 +530,7 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
             },
           ),
 
-          // Window & Door walls
+          // Window wall & position along wall
           UIText(() => t("windowWallLabel")).style({
             color: colors.textMuted,
             fontSize: 12,
@@ -512,7 +550,21 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
               windowWallSig.value = v
             },
           ),
+          UIBox(
+            SegmentedControl<number>(
+              [
+                { value: 0.25, label: () => t("posLeft") },
+                { value: 0.5, label: () => t("posCenter") },
+                { value: 0.75, label: () => t("posRight") },
+              ],
+              () => windowOffsetSig.value,
+              (v) => {
+                windowOffsetSig.value = v
+              },
+            ),
+          ).style({ mt: 6 }),
 
+          // Door wall & position along wall
           UIText(() => t("doorWallLabel")).style({
             color: colors.textMuted,
             fontSize: 12,
@@ -532,6 +584,19 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
               doorWallSig.value = v
             },
           ),
+          UIBox(
+            SegmentedControl<number>(
+              [
+                { value: 0.25, label: () => t("posLeft") },
+                { value: 0.5, label: () => t("posCenter") },
+                { value: 0.75, label: () => t("posRight") },
+              ],
+              () => doorOffsetSig.value,
+              (v) => {
+                doorOffsetSig.value = v
+              },
+            ),
+          ).style({ mt: 6 }),
 
           UIRow(
             SecondaryButton(() => t("cancel"), () => {

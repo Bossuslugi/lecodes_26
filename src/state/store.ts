@@ -164,10 +164,13 @@ export const createRoomProject = (params: {
   width: number
   depth: number
   height: number
+  shape?: RoomSpec["shape"]
   wallColor: string
   floorStyle: RoomSpec["floorStyle"]
   doorWall: RoomSpec["door"]["wall"]
+  doorOffset?: number
   windowWall: RoomSpec["window"]["wall"]
+  windowOffset?: number
   targetBudgetRub: number
   items?: FurnitureItem[]
 }): RoomProject => {
@@ -181,8 +184,11 @@ export const createRoomProject = (params: {
     params.wallColor,
     params.floorStyle,
   )
+  project.room.shape = params.shape ?? "rect"
   project.room.door.wall = params.doorWall
+  if (params.doorOffset !== undefined) project.room.door.offset = params.doorOffset
   project.room.window.wall = params.windowWall
+  if (params.windowOffset !== undefined) project.room.window.offset = params.windowOffset
   project.targetBudgetRub = Math.max(10000, Math.round(params.targetBudgetRub))
   if (params.items && params.items.length > 0) {
     project.items = params.items.map((it) => ({ ...it }))
@@ -203,10 +209,13 @@ export const updateActiveRoomSpec = (params: {
   width?: number
   depth?: number
   height?: number
+  shape?: RoomSpec["shape"]
   wallColor?: string
   floorStyle?: RoomSpec["floorStyle"]
   doorWall?: RoomSpec["door"]["wall"]
+  doorOffset?: number
   windowWall?: RoomSpec["window"]["wall"]
+  windowOffset?: number
   targetBudgetRub?: number
 }): void => {
   const cur = cloneProject(activeProjectSig.value)
@@ -214,10 +223,13 @@ export const updateActiveRoomSpec = (params: {
   if (params.width !== undefined) cur.room.width = Math.max(2.2, Math.min(9.0, params.width))
   if (params.depth !== undefined) cur.room.depth = Math.max(2.2, Math.min(9.0, params.depth))
   if (params.height !== undefined) cur.room.height = Math.max(2.3, Math.min(3.8, params.height))
+  if (params.shape !== undefined) cur.room.shape = params.shape
   if (params.wallColor !== undefined) cur.room.wallColor = params.wallColor
   if (params.floorStyle !== undefined) cur.room.floorStyle = params.floorStyle
   if (params.doorWall !== undefined) cur.room.door.wall = params.doorWall
+  if (params.doorOffset !== undefined) cur.room.door.offset = Math.max(0.15, Math.min(0.85, params.doorOffset))
   if (params.windowWall !== undefined) cur.room.window.wall = params.windowWall
+  if (params.windowOffset !== undefined) cur.room.window.offset = Math.max(0.15, Math.min(0.85, params.windowOffset))
   if (params.targetBudgetRub !== undefined) cur.targetBudgetRub = Math.max(10000, Math.round(params.targetBudgetRub))
 
   // Keep existing items inside new room bounds

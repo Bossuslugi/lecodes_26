@@ -1,6 +1,7 @@
 import { getCatalogSpec } from "./catalog"
 import {
   getOpeningWorld,
+  getRoomFloorAreaSqm,
   isItemInsideRoom,
   obbBlocksDoor,
   obbDistance,
@@ -25,9 +26,11 @@ const MIN_PASSAGE_M = 0.6
 const isFunctionalPair = (a: FurnitureKind, b: FurnitureKind): boolean => {
   const pair = (x: FurnitureKind, y: FurnitureKind) => (a === x && b === y) || (a === y && b === x)
   if (pair("desk", "office_chair")) return true
-  if (pair("bed_double", "nightstand")) return true
+  if (pair("bed_double", "nightstand") || pair("bed_single", "nightstand")) return true
+  if (pair("dining_table", "dining_chair")) return true
   if (pair("sofa", "coffee_table") || pair("corner_sofa", "coffee_table")) return true
-  if (pair("armchair", "coffee_table")) return true
+  if (pair("sofa", "side_table") || pair("armchair", "side_table")) return true
+  if (pair("armchair", "coffee_table") || pair("armchair", "ottoman")) return true
   if (a === "floor_lamp" || b === "floor_lamp") return true
   if (a === "plant" || b === "plant") return true
   return false
@@ -35,7 +38,7 @@ const isFunctionalPair = (a: FurnitureKind, b: FurnitureKind): boolean => {
 
 export const evaluateErgonomics = (project: RoomProject): ErgonomicsReport => {
   const { room, items } = project
-  const roomAreaSqm = Math.max(0.5, room.width * room.depth)
+  const roomAreaSqm = getRoomFloorAreaSqm(room)
   const solidItems = items.filter((item) => !getCatalogSpec(item.kind).isFloorDecor)
 
   const collisions: CollisionPair[] = []

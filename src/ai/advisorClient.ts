@@ -49,6 +49,9 @@ export interface GeneratedRoomResult {
   rejectReason?: string
   roomName: string
   summary: string
+  roomWidthM?: number
+  roomDepthM?: number
+  shape?: RoomProject["room"]["shape"]
   wallColor: string
   floorStyle: FloorStyle
   items: FurnitureItem[]
@@ -316,14 +319,47 @@ const generateRoomOnDevice = (req: GenerateRoomAiRequest, fallbackReason?: strin
  * validates & sanitizes every item geometrically (0 collisions, clear door), and seamlessly
  * falls back to the On-Device Room Generator if offline or unavailable.
  */
+const extractRequestedDimensions = (
+  prompt: string,
+  fallbackW: number,
+  fallbackD: number,
+): { width: number; depth: number } => {
+  // Explicit WxD like "3x4", "3.5 на 4.2", "4×3"
+  const dimMatch = prompt.match(/(\d+(?:[.,]\d+)?)\s*(?:x|×|\*|на)\s*(\d+(?:[.,]\d+)?)/i)
+  if (dimMatch) {
+    const w = parseFloat(dimMatch[1]!.replace(",", "."))
+    const d = parseFloat(dimMatch[2]!.replace(",", "."))
+    if (w >= 2.2 && w <= 9.0 && d >= 2.2 && d <= 9.0) {
+      return { width: Math.round(w * 20) / 20, depth: Math.round(d * 20) / 20 }
+    }
+  }
+  // Area in sq meters like "12м", "12 м²", "12 кв.м", "12m2"
+  const areaMatch = prompt.match(/(\d+(?:[.,]\d+)?)\s*(?:кв\.?\s*м|м2|м²|m2|m²|м(?=\s|$|[.,!]))/i)
+  if (areaMatch) {
+    const area = parseFloat(areaMatch[1]!.replace(",", "."))
+    if (area >= 6 && area <= 64) {
+      const w = Math.max(2.4, Math.min(9.0, Math.round(Math.sqrt(area * 1.25) * 10) / 10))
+      const d = Math.max(2.2, Math.min(9.0, Math.round((area / w) * 10) / 10))
+      return { width: w, depth: d }
+    }
+  }
+  return { width: fallbackW, depth: fallbackD }
+}
+
 export const generateRoomWithAi = async (
   req: GenerateRoomAiRequest,
   aiMode: AiMode,
 ): Promise<GeneratedRoomResult> => {
   const t0 = Date.now()
+  const parsedDims = extractRequestedDimensions(req.prompt, req.roomWidthM, req.roomDepthM)
+  const effectiveReq: GenerateRoomAiRequest = {
+    ...req,
+    roomWidthM: parsedDims.width,
+    roomDepthM: parsedDims.depth,
+  }
 
-  if (isOffTopicPrompt(req.prompt)) {
-    const reason = offTopicMessage(req.language)
+  if (isOffTopicPrompt(effectiveReq.prompt)) {
+    const reason = offTopicMessage(effectiveReq.language)
     return {
       engine: "on-device",
       rejected: true,
@@ -340,7 +376,7 @@ export const generateRoomWithAi = async (
 
   if (aiMode === "auto" && online.value) {
     try {
-      const res = await generateRoomFromPrompt(req)
+      const res = await generateRoomFromPrompt(effectiveReq)
       if (res.rejected) {
         const reason = res.rejectReason?.trim() || offTopicMessage(req.language)
         return {
@@ -364,6 +400,17 @@ export const generateRoomWithAi = async (
         throw new Error("AI returned too few furniture items")
       }
 
+      const roomWidthM =
+        res.roomWidthM && Number.isFinite(res.roomWidthM)
+          ? Math.max(2.2, Math.min(9.0, Math.round(res.roomWidthM * 20) / 20))
+          : effectiveReq.roomWidthM
+      const roomDepthM =
+        res.roomDepthM && Number.isFinite(res.roomDepthM)
+          ? Math.max(2.2, Math.min(9.0, Math.round(res.roomDepthM * 20) / 20))
+          : effectiveReq.roomDepthM
+      const shape: RoomProject["room"]["shape"] =
+        res.shape === "l_left" || res.shape === "l_right" ? res.shape : "rect"
+
       const wallColor = validHex(res.wallColor, "#EFECE4")
       const floorStyle: FloorStyle =
         res.floorStyle === "walnut" || res.floorStyle === "concrete" ? res.floorStyle : "oak"
@@ -371,12 +418,13 @@ export const generateRoomWithAi = async (
       const draft = createEmptyRoomProject(
         "draft-cloud-ai",
         res.roomName?.trim() || (req.language === "ru" ? "AI-комната" : "AI Room"),
-        req.roomWidthM,
-        req.roomDepthM,
+        roomWidthM,
+        roomDepthM,
         req.roomHeightM,
         wallColor,
         floorStyle,
       )
+      draft.room.shape = shape
       draft.room.door.wall = req.doorWall
       draft.room.window.wall = req.windowWall
       draft.targetBudgetRub = req.targetBudgetRub
@@ -425,6 +473,9 @@ export const generateRoomWithAi = async (
         engine: "lecodes-ai",
         roomName: draft.name,
         summary: res.summary?.trim() || "",
+        roomWidthM,
+        roomDepthM,
+        shape,
         wallColor,
         floorStyle,
         items: finalItems,
@@ -433,12 +484,18 @@ export const generateRoomWithAi = async (
       }
     } catch (err) {
       const reason = err instanceof Error ? err.message : "server unavailable"
-      const local = generateRoomOnDevice(req, reason)
-      return { ...local, elapsedMs: Math.max(1, Date.now() - t0) }
+      const local = generateRoomOnDevice(effectiveReq, reason)
+      return {
+        ...local,
+        roomWidthM: effectiveReq.roomWidthM,
+        roomDepthM: effectiveReq.roomDepthM,
+        elapsedMs: Math.max(1, Date.now() - t0),
+      }
     }
   }
 
-  return generateRoomOnDevice(req)
+  const local = generateRoomOnDevice(effectiveReq)
+  return { ...local, roomWidthM: effectiveReq.roomWidthM, roomDepthM: effectiveReq.roomDepthM }
 }
 
 const validWall = (w: string | undefined, fallback: RoomProject["room"]["door"]["wall"]): RoomProject["room"]["door"]["wall"] =>

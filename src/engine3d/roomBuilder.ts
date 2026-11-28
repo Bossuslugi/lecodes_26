@@ -1,5 +1,5 @@
 import { getFloorTexture, getWallTexture } from "../canvas/textures"
-import { getOpeningWorld } from "../domain/geometry"
+import { getOpeningWorld, getRoomCutoutBounds } from "../domain/geometry"
 import type { RoomSpec, WallSide } from "../domain/types"
 
 export interface BuiltRoomShell {
@@ -159,6 +159,31 @@ export const buildRoomShell = (room: RoomSpec, doorBlocked: boolean): BuiltRoomS
     south: buildWall("south"),
     west: buildWall("west"),
     east: buildWall("east"),
+  }
+
+  // Optional architectural structural corner shaft/alcove for L-shaped rooms
+  const cutout = getRoomCutoutBounds(room)
+  if (cutout) {
+    const cw = cutout.maxX - cutout.minX
+    const cd = cutout.maxZ - cutout.minZ
+    const cx = (cutout.minX + cutout.maxX) * 0.5
+    const cz = (cutout.minZ + cutout.maxZ) * 0.5
+    const block = Mesh.box({
+      size: [cw, H, cd],
+      position: [cx, H * 0.5, cz],
+      material: wallMat,
+      castShadows: true,
+      receiveShadows: true,
+    })
+    root.add(block)
+    const blockPlinth = Mesh.box({
+      size: [cw + 0.02, PLINTH_H, cd + 0.02],
+      position: [cx, PLINTH_H * 0.5, cz],
+      material: plinthMat,
+      castShadows: false,
+      receiveShadows: true,
+    })
+    root.add(blockPlinth)
   }
 
   // Translucent floor marker showing inward door opening clearance zone
