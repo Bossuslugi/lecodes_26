@@ -104,6 +104,83 @@ export const runHybridRoomOptimization = async (
     }
   }
 
+  // Empty room in 3D Studio -> automatically furnish from scratch using AI Room Generator!
+  if (project.items.length === 0) {
+    const goalPrompt =
+      goal === "focus"
+        ? lang === "ru"
+          ? "Рабочий кабинет"
+          : "Focus workspace"
+        : goal === "cozy"
+          ? lang === "ru"
+            ? "Уютная гостиная"
+            : "Cozy lounge room"
+          : lang === "ru"
+            ? "Просторная современная комната"
+            : "Spacious modern room"
+    const gen = await generateRoomWithAi(
+      {
+        language: lang,
+        prompt: trimmedPrompt || goalPrompt,
+        roomWidthM: project.room.width,
+        roomDepthM: project.room.depth,
+        roomHeightM: project.room.height,
+        doorWall: project.room.door.wall,
+        windowWall: project.room.window.wall,
+        targetBudgetRub: project.targetBudgetRub,
+      },
+      aiMode,
+    )
+    if (gen.rejected) {
+      return {
+        engine: gen.engine,
+        goal,
+        rejected: true,
+        rejectReason: gen.rejectReason,
+        summary: gen.rejectReason || "",
+        tips: [],
+        scoreBefore: beforeReport.score,
+        scoreAfter: beforeReport.score,
+        placements: [],
+        movedCount: 0,
+        elapsedMs: gen.elapsedMs,
+        customPrompt: trimmedPrompt || undefined,
+      }
+    }
+    return {
+      engine: gen.engine,
+      goal,
+      summary:
+        gen.summary ||
+        (lang === "ru"
+          ? `Комната была пустой — AI подобрал ${gen.items.length} предметов и стиль стен/пола.`
+          : `Room was empty — AI furnished it with ${gen.items.length} items and a matching palette.`),
+      tips:
+        lang === "ru"
+          ? [
+              `Подобрано ${gen.items.length} предметов с нулём коллизий под ваши габариты и бюджет.`,
+              "Нажмите «Применить расстановку», чтобы сразу наполнить комнату и обновить отделку.",
+            ]
+          : [
+              `Selected ${gen.items.length} collision-free pieces tailored to your room and budget.`,
+              "Tap Apply Layout to furnish the room and apply the wall/floor style.",
+            ],
+      scoreBefore: beforeReport.score,
+      scoreAfter: gen.score,
+      placements: gen.items.map((i) => ({ id: i.id, x: i.x, z: i.z, rotationDeg: i.rotationDeg })),
+      generatedItems: gen.items,
+      palette: {
+        wallColor: gen.wallColor,
+        floorStyle: gen.floorStyle,
+        accentHex: "#D95D39",
+      },
+      movedCount: gen.items.length,
+      elapsedMs: gen.elapsedMs,
+      customPrompt: trimmedPrompt || undefined,
+      fallbackReason: gen.fallbackReason,
+    }
+  }
+
   if (aiMode === "auto" && online.value && project.items.length > 0) {
     try {
       const res = await analyzeAndOptimizeRoom({

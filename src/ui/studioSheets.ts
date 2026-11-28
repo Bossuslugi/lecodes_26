@@ -6,6 +6,7 @@ import { formatIssueText, kindName, t } from "../i18n"
 import {
   activeProjectSig,
   addFurnitureToActiveRoom,
+  applyGeneratedItemsToActiveRoom,
   applyOptimizedPlacements,
   applyPaletteSuggestion,
   deleteFurnitureItem,
@@ -715,7 +716,11 @@ export const createStudioSheets = (opts: {
                   PrimaryButton(
                     () => t("aiApplyLayout"),
                     () => {
-                      applyOptimizedPlacements(res.placements)
+                      if (res.generatedItems && res.generatedItems.length > 0) {
+                        applyGeneratedItemsToActiveRoom(res.generatedItems, res.palette)
+                      } else {
+                        applyOptimizedPlacements(res.placements)
+                      }
                       haptic("success")
                       toast(t("aiAppliedToast"))
                       aiOpen.value = false

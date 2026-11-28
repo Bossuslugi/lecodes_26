@@ -197,6 +197,8 @@ export interface AiOptimizationResult {
   scoreBefore: number
   scoreAfter: number
   placements: ProposedPlacement[]
+  /** When optimizing an empty room, AI generates a full curated furniture set ready to apply */
+  generatedItems?: FurnitureItem[]
   palette?: PaletteSuggestion
   fallbackReason?: string
   movedCount?: number

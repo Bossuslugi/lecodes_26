@@ -361,6 +361,28 @@ export const applyOptimizedPlacements = (placements: readonly ProposedPlacement[
   commitActiveProject(cur, true)
 }
 
+export const applyGeneratedItemsToActiveRoom = (
+  items: readonly FurnitureItem[],
+  palette?: PaletteSuggestion,
+): void => {
+  const cur = cloneProject(activeProjectSig.value)
+  cur.items = items.map((item) => {
+    const clamped = clampItemToRoom(item, cur.room, 0.02)
+    return {
+      ...item,
+      x: Math.round(clamped.x * 100) / 100,
+      z: Math.round(clamped.z * 100) / 100,
+      rotationDeg: normalizeAngle(item.rotationDeg),
+    }
+  })
+  if (palette) {
+    cur.room.wallColor = palette.wallColor
+    cur.room.floorStyle = palette.floorStyle
+  }
+  selectedItemIdSig.value = null
+  commitActiveProject(cur, true)
+}
+
 export const applyPaletteSuggestion = (palette: PaletteSuggestion): void => {
   const cur = cloneProject(activeProjectSig.value)
   cur.room.wallColor = palette.wallColor
