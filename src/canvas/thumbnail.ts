@@ -1,5 +1,5 @@
 import { getCatalogSpec } from "../domain/catalog"
-import { getOpeningWorld } from "../domain/geometry"
+import { getOpeningWorld, getRoomCutoutBounds } from "../domain/geometry"
 import type { ErgonomicsReport, RoomProject } from "../domain/types"
 
 /** Render a crisp compact floor-plan thumbnail for Project Cards (zero static assets). */
@@ -71,6 +71,20 @@ export const drawRoomThumbnail = (
   canvas.strokeStyle = wall
   canvas.lineWidth = 3
   canvas.strokeRect(left, top, rw, rh)
+
+  // L-shaped structural corner cutout
+  const cutout = getRoomCutoutBounds(project.room)
+  if (cutout) {
+    const cx0 = toX(cutout.minX)
+    const cy0 = toY(cutout.minZ)
+    const cwPx = (cutout.maxX - cutout.minX) * scale
+    const cdPx = (cutout.maxZ - cutout.minZ) * scale
+    canvas.fillStyle = bg
+    canvas.fillRect(cx0, cy0, cwPx, cdPx)
+    canvas.strokeStyle = wall
+    canvas.lineWidth = 2.5
+    canvas.strokeRect(cx0, cy0, cwPx, cdPx)
+  }
 
   // Window accent
   const win = getOpeningWorld(project.room.window, project.room)

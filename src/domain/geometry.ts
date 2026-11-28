@@ -299,11 +299,20 @@ export interface OpeningWorld {
   wall: WallSide
 }
 
-/** World-space position and inward normal of a door or window opening. */
-export const getOpeningWorld = (opening: WallOpening, room: Pick<RoomSpec, "width" | "depth">): OpeningWorld => {
+/** World-space position and inward normal of a door or window opening (avoiding L-shape corner cutout). */
+export const getOpeningWorld = (
+  opening: WallOpening,
+  room: Pick<RoomSpec, "width" | "depth" | "shape">,
+): OpeningWorld => {
   const hw = room.width * 0.5
   const hd = room.depth * 0.5
-  const t = clamp(opening.offset, 0.15, 0.85)
+  let t = clamp(opening.offset, 0.15, 0.85)
+  if (room.shape === "l_left") {
+    if (opening.wall === "north" || opening.wall === "west") t = Math.max(t, 0.58)
+  } else if (room.shape === "l_right") {
+    if (opening.wall === "north") t = Math.min(t, 0.42)
+    else if (opening.wall === "east") t = Math.max(t, 0.58)
+  }
   switch (opening.wall) {
     case "north":
       return {

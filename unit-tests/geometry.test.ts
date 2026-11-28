@@ -4,6 +4,9 @@ import {
   clampItemToRoom,
   findFreeSpotForNewItem,
   getObbCorners,
+  getOpeningWorld,
+  getRoomCutoutBounds,
+  getRoomFloorAreaSqm,
   isItemInsideRoom,
   obbBlocksDoor,
   obbDistance,
@@ -12,6 +15,7 @@ import {
   rayIntersectsFloor,
   snapItemPosition,
 } from "../src/domain/geometry.ts"
+import { FURNITURE_CATALOG, getCatalogSpec } from "../src/domain/catalog.ts"
 import type { FurnitureItem, RoomSpec } from "../src/domain/types.ts"
 
 const sampleRoom: RoomSpec = {
@@ -104,4 +108,36 @@ test("findFreeSpotForNewItem finds non-colliding placement inside room", () => {
   assert.equal(isItemInsideRoom(placed, sampleRoom), true)
   assert.equal(obbIntersects(placed, existing[0]!), false)
   assert.equal(obbBlocksDoor(placed, sampleRoom), false)
+})
+
+test("L-shaped room subtracts cutout area, rejects cutout placement, and shifts openings safely", () => {
+  const lRoom: RoomSpec = {
+    ...sampleRoom,
+    shape: "l_left",
+    window: { wall: "north", offset: 0.25, width: 1.4 },
+  }
+  const cutout = getRoomCutoutBounds(lRoom)
+  assert.ok(cutout, "L-left room must have a cutout")
+  const area = getRoomFloorAreaSqm(lRoom)
+  assert.ok(area < 16 && area > 12, `Expected L-room area ~13.9m², got ${area}`)
+
+  // Item inside NW cutout must be flagged outside and clamped cleanly out of cutout
+  const inCutout = mkBox("cut", -1.5, -1.5, 0.8, 0.8, 0)
+  assert.equal(isItemInsideRoom(inCutout, lRoom), false)
+  const fixed = clampItemToRoom(inCutout, lRoom)
+  assert.equal(isItemInsideRoom({ ...inCutout, x: fixed.x, z: fixed.z }, lRoom), true)
+
+  // Window on north wall with offset 0.25 must shift right of cutout (> 0)
+  const win = getOpeningWorld(lRoom.window, lRoom)
+  assert.ok(win.center.x > 0, `Expected window shifted clear of NW cutout, got x=${win.center.x}`)
+})
+
+test("Catalog contains all 28 parametric furniture models with valid bounds and swatches", () => {
+  assert.equal(FURNITURE_CATALOG.length, 28)
+  for (const spec of FURNITURE_CATALOG) {
+    assert.equal(getCatalogSpec(spec.kind).kind, spec.kind)
+    assert.ok(spec.defaultWidth >= spec.minWidth && spec.defaultWidth <= spec.maxWidth)
+    assert.ok(spec.defaultDepth >= spec.minDepth && spec.defaultDepth <= spec.maxDepth)
+    assert.ok(spec.swatches.length >= 3)
+  }
 })
