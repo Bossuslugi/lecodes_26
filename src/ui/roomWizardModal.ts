@@ -1,4 +1,4 @@
-import { generateRoomWithAi } from "../ai/advisorClient"
+import { generateRoomWithAi, importRoomFromBlueprintImage } from "../ai/advisorClient"
 import { WALL_PALETTE } from "../domain/catalog"
 import type { FloorStyle, WallSide } from "../domain/types"
 import { t } from "../i18n"
@@ -6,6 +6,7 @@ import { activeProjectSig, createRoomProject, settingsSig, updateActiveRoomSpec 
 import { haptic } from "../theme/haptics"
 import { colors } from "../theme/tokens"
 import { PrimaryButton, SecondaryButton, SegmentedControl, SheetHandle, StepperRow } from "./components"
+import { ICONS } from "./icons"
 
 export interface RoomWizardController {
   sheet: UIBottomSheet
@@ -17,7 +18,10 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
   const openSig = signal(false)
   const modeSig = signal<"create" | "edit">("create")
 
-  const nameSig = signal("")
+  // Plain strings (not signals) for text inputs so typing never triggers reactive layout rebuilds / keyboard lag
+  let nameText = ""
+  let aiBriefText = ""
+
   const widthCmSig = signal(420)
   const depthCmSig = signal(380)
   const heightCmSig = signal(270)
@@ -26,9 +30,9 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
   const floorStyleSig = signal<FloorStyle>("oak")
   const windowWallSig = signal<WallSide>("north")
   const doorWallSig = signal<WallSide>("south")
-  const aiBriefSig = signal("")
   const aiBusySig = signal(false)
-  let activeAiBriefInput: UIInput | null = null
+  const bpBusySig = signal(false)
+  const aiErrorSig = signal<string | null>(null)
 
   const nameInput = UIInput()
     .named("wizard-room-name")
@@ -46,13 +50,34 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
       alignSelf: "stretch",
     })
     .onChange((val) => {
-      nameSig.value = val
+      nameText = val
+    })
+
+  const aiBriefInput = UIInput()
+    .named("wizard-ai-brief")
+    .style({
+      bgColor: colors.surface,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 11,
+      px: 12,
+      py: 10,
+      color: colors.text,
+      fontSize: 13,
+      placeholder: t("wizardAiPlaceholder"),
+      placeholderColor: colors.textMuted,
+      alignSelf: "stretch",
+      mb: 8,
+    })
+    .onChange((val) => {
+      aiBriefText = val
+      if (aiErrorSig.value) aiErrorSig.value = null
     })
 
   const openCreate = (): void => {
     modeSig.value = "create"
     const defName = t("roomNamePlaceholder").replace(/^Например,\s*|^e\.g\.,\s*/i, "")
-    nameSig.value = defName
+    nameText = defName
     nameInput.value = defName
     widthCmSig.value = 420
     depthCmSig.value = 380
@@ -62,16 +87,18 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
     floorStyleSig.value = "oak"
     windowWallSig.value = "north"
     doorWallSig.value = "south"
-    aiBriefSig.value = ""
-    if (activeAiBriefInput) activeAiBriefInput.value = ""
+    aiBriefText = ""
+    aiBriefInput.value = ""
     aiBusySig.value = false
+    bpBusySig.value = false
+    aiErrorSig.value = null
     openSig.value = true
   }
 
   const openEdit = (): void => {
     const p = activeProjectSig.value
     modeSig.value = "edit"
-    nameSig.value = p.name
+    nameText = p.name
     nameInput.value = p.name
     widthCmSig.value = Math.round(p.room.width * 100)
     depthCmSig.value = Math.round(p.room.depth * 100)
@@ -81,12 +108,14 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
     floorStyleSig.value = p.room.floorStyle
     windowWallSig.value = p.room.window.wall
     doorWallSig.value = p.room.door.wall
+    aiErrorSig.value = null
     openSig.value = true
   }
 
   const submitWithAi = async (): Promise<void> => {
-    if (aiBusySig.value) return
+    if (aiBusySig.value || bpBusySig.value) return
     aiBusySig.value = true
+    aiErrorSig.value = null
     haptic("selection")
     try {
       const width = Math.max(2.2, Math.min(9.0, widthCmSig.value / 100))
@@ -95,7 +124,7 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
       const res = await generateRoomWithAi(
         {
           language: settingsSig.value.language,
-          prompt: aiBriefSig.value.trim() || nameSig.value.trim() || t("wizardAiChipBedroom"),
+          prompt: aiBriefText.trim() || nameText.trim() || t("wizardAiChipBedroom"),
           roomWidthM: width,
           roomDepthM: depth,
           roomHeightM: height,
@@ -105,6 +134,11 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
         },
         settingsSig.value.aiMode,
       )
+      if (res.rejected) {
+        aiErrorSig.value = res.rejectReason || t("wizardAiErrorTitle")
+        haptic("warning")
+        return
+      }
       createRoomProject({
         name: res.roomName,
         width,
@@ -131,9 +165,55 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
     }
   }
 
+  const submitBlueprintUpload = async (): Promise<void> => {
+    if (aiBusySig.value || bpBusySig.value) return
+    aiErrorSig.value = null
+    try {
+      const picked = await openFilePicker({ accept: "image/*", multiple: false })
+      if (!picked) return
+      bpBusySig.value = true
+      haptic("selection")
+      const res = await importRoomFromBlueprintImage(
+        picked,
+        settingsSig.value.language,
+        budgetRubSig.value,
+        aiBriefText.trim() || undefined,
+      )
+      if (res.rejected) {
+        aiErrorSig.value = res.rejectReason || t("wizardAiErrorTitle")
+        haptic("warning")
+        return
+      }
+      createRoomProject({
+        name: res.roomName,
+        width: res.roomWidthM,
+        depth: res.roomDepthM,
+        height: res.roomHeightM,
+        wallColor: res.wallColor,
+        floorStyle: res.floorStyle,
+        doorWall: res.doorWall,
+        windowWall: res.windowWall,
+        targetBudgetRub: budgetRubSig.value,
+        items: res.items,
+      })
+      openSig.value = false
+      haptic("success")
+      toast(
+        t("importBlueprintToast", {
+          w: res.roomWidthM.toFixed(1),
+          d: res.roomDepthM.toFixed(1),
+          n: res.items.length,
+        }),
+      )
+      onOpenStudio3D()
+    } finally {
+      bpBusySig.value = false
+    }
+  }
+
   const submit = (): void => {
     const params = {
-      name: nameSig.value.trim() || "Planiro Room",
+      name: nameText.trim() || "Planiro Room",
       width: Math.max(2.2, Math.min(9.0, widthCmSig.value / 100)),
       depth: Math.max(2.2, Math.min(9.0, depthCmSig.value / 100)),
       height: Math.max(2.3, Math.min(3.8, heightCmSig.value / 100)),
@@ -177,97 +257,107 @@ export const createRoomWizard = (onOpenStudio3D: () => void): RoomWizardControll
 
       UIScrollable(
         UIColumn(
-          // AI Room Generator card (shown when creating a new room)
-          UIColumn(() => {
-            if (modeSig.value !== "create") {
-              activeAiBriefInput = null
-              return []
-            }
-            const briefInput = UIInput()
-              .named("wizard-ai-brief")
-              .style({
-                bgColor: colors.surface,
-                borderColor: colors.border,
-                borderWidth: 1,
-                borderRadius: 11,
-                px: 12,
-                py: 10,
-                color: colors.text,
-                fontSize: 13,
-                placeholder: t("wizardAiPlaceholder"),
-                placeholderColor: colors.textMuted,
-                alignSelf: "stretch",
-                mb: 8,
-              })
-              .onChange((val) => {
-                aiBriefSig.value = val
-              })
-            briefInput.value = aiBriefSig.value
-            activeAiBriefInput = briefInput
-            return [
-              UIColumn(
-                UIText(() => t("wizardAiTitle")).style({
-                  color: colors.accent,
-                  fontSize: 14,
-                  fontWeight: 800,
-                }),
-                UIText(() => t("wizardAiSubtitle")).style({
-                  color: colors.textMuted,
-                  fontSize: 12,
-                  lineHeight: 17,
-                  mt: 3,
-                  mb: 10,
-                }),
-                briefInput,
+          // Static AI Room Generator card (toggled via display so UIInput never recreates while typing!)
+          UIColumn(
+            UIText(() => t("wizardAiTitle")).style({
+              color: colors.accent,
+              fontSize: 14,
+              fontWeight: 800,
+            }),
+            UIText(() => t("wizardAiSubtitle")).style({
+              color: colors.textMuted,
+              fontSize: 12,
+              lineHeight: 17,
+              mt: 3,
+              mb: 10,
+            }),
+            aiBriefInput,
+            UIRow(
+              ...(
+                [
+                  { key: "wizardAiChipBedroom" as const, name: "wizard-ai-chip-bedroom" },
+                  { key: "wizardAiChipLiving" as const, name: "wizard-ai-chip-living" },
+                  { key: "wizardAiChipOffice" as const, name: "wizard-ai-chip-office" },
+                ] as const
+              ).map((chip) =>
+                UIButton(
+                  UIText(() => t(chip.key)).style({
+                    color: colors.text,
+                    fontSize: 11,
+                    fontWeight: 600,
+                  }),
+                )
+                  .named(chip.name)
+                  .style({
+                    bgColor: colors.surface,
+                    borderColor: colors.border,
+                    borderWidth: 1,
+                    borderRadius: 999,
+                    px: 9,
+                    py: 5,
+                    $pressed: { opacity: 0.78 },
+                  })
+                  .onClick(() => {
+                    const text = t(chip.key)
+                    aiBriefText = text
+                    aiBriefInput.value = text
+                    aiErrorSig.value = null
+                    haptic("selection")
+                  }),
+              ),
+            ).style({ gap: 6, mb: 10 }),
+
+            // Guardrail rejection / error banner
+            UIColumn(() => {
+              const err = aiErrorSig.value
+              if (!err) return []
+              return [
                 UIRow(
-                  ...(
-                    [
-                      { key: "wizardAiChipBedroom" as const, name: "wizard-ai-chip-bedroom" },
-                      { key: "wizardAiChipLiving" as const, name: "wizard-ai-chip-living" },
-                      { key: "wizardAiChipOffice" as const, name: "wizard-ai-chip-office" },
-                    ] as const
-                  ).map((chip) =>
-                    UIButton(
-                      UIText(() => t(chip.key)).style({
-                        color: colors.text,
-                        fontSize: 11,
-                        fontWeight: 600,
-                      }),
-                    )
-                      .named(chip.name)
-                      .style({
-                        bgColor: colors.surface,
-                        borderColor: colors.border,
-                        borderWidth: 1,
-                        borderRadius: 999,
-                        px: 9,
-                        py: 5,
-                        $pressed: { opacity: 0.78 },
-                      })
-                      .onClick(() => {
-                        const text = t(chip.key)
-                        aiBriefSig.value = text
-                        if (activeAiBriefInput) activeAiBriefInput.value = text
-                        haptic("selection")
-                      }),
-                  ),
-                ).style({ gap: 6, mb: 10 }),
-                PrimaryButton(
-                  () => (aiBusySig.value ? t("wizardAiGenerating") : t("wizardAiBtn")),
-                  () => {
-                    void submitWithAi()
-                  },
-                  { icon: assetIcon("lucide:sparkles"), fullWidth: true, name: "wizard-ai-generate-btn" },
-                ),
-              ).style({
-                bgColor: colors.accentSoft,
-                borderColor: colors.accent,
-                borderWidth: 1,
-                borderRadius: 15,
-                p: 13,
-                mb: 14,
-              }),
-            ]
+                  UIImage(ICONS.alertTriangle).style({ width: 16, height: 16, tintColor: colors.warning, flexShrink: 0, mt: 1 }),
+                  UIText(err).style({
+                    color: colors.text,
+                    fontSize: 12,
+                    lineHeight: 17,
+                    flexGrow: 1,
+                    flexShrink: 1,
+                  }),
+                ).style({
+                  bgColor: colors.warningSoft,
+                  borderColor: colors.warning,
+                  borderWidth: 1,
+                  borderRadius: 10,
+                  p: 10,
+                  gap: 8,
+                  mb: 10,
+                  alignItems: "flex-start",
+                }),
+              ]
+            }),
+
+            PrimaryButton(
+              () => (aiBusySig.value ? t("wizardAiGenerating") : t("wizardAiBtn")),
+              () => {
+                void submitWithAi()
+              },
+              { icon: ICONS.sparkles, fullWidth: true, name: "wizard-ai-generate-btn" },
+            ),
+            UIBox(
+              SecondaryButton(
+                () => (bpBusySig.value ? t("importBlueprintBusy") : t("wizardBlueprintBtn")),
+                () => {
+                  void submitBlueprintUpload()
+                },
+                { icon: ICONS.imagePlus, fullWidth: true, name: "wizard-blueprint-upload-btn" },
+              ),
+            ).style({ mt: 8 }),
+          ).style({
+            display: () => (modeSig.value === "create" ? "flex" : "none"),
+            bgColor: colors.accentSoft,
+            borderColor: colors.accent,
+            borderWidth: 1,
+            borderRadius: 15,
+            p: 13,
+            mb: 14,
           }),
 
           // Quick room size presets

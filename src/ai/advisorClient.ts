@@ -16,6 +16,7 @@ import type {
 import {
   analyzeAndOptimizeRoom,
   generateRoomFromPrompt,
+  importRoomFromBlueprint,
   type GenerateRoomAiRequest,
 } from "./designer.server"
 
@@ -24,8 +25,28 @@ const validHex = (val: string | undefined, fallback: string): string =>
   val && HEX_RE.test(val) ? val : fallback
 const VALID_KINDS = new Set<FurnitureKind>(FURNITURE_CATALOG.map((c) => c.kind))
 
+const INTERIOR_HINT_RE =
+  /комнат|квартир|студи|спальн|гостин|кухн|кабинет|офис|лофт|сканд|минимал|джапанди|классик|мебел|диван|кроват|стол|шкаф|торшер|ламп|свет|окн|двер|уют|интерьер|ремонт|планиров|кино|йог|room|studio|bedroom|living|kitchen|office|loft|scandi|minimal|japandi|furniture|sofa|bed|desk|lamp|cozy|interior|layout|plan|cinema|yoga/i
+
+const OFF_TOPIC_RE =
+  /сортировк|quicksort|алгоритм|напиши код|python|javascript|typescript|c\+\+|java\b|sql\b|html\b|рецепт|приготов|интеграл|уравнени|математик|стихотворен|реферат|анекдот|погода|курс валют|sort algorithm|write code|recipe|homework|poem|joke|weather/i
+
+export const isOffTopicPrompt = (prompt: string): boolean => {
+  const p = prompt.trim()
+  if (!p) return false
+  if (INTERIOR_HINT_RE.test(p)) return false
+  return OFF_TOPIC_RE.test(p)
+}
+
+const offTopicMessage = (lang: Language): string =>
+  lang === "ru"
+    ? "Похоже, запрос не относится к дизайну или планировке комнаты. Опишите желаемый интерьер, стиль или расстановку мебели (например: «Уютный лофт с диваном и столом у окна»)."
+    : "This request doesn't look related to interior design or room planning. Describe a room style, purpose, or furniture layout (e.g., 'Cozy loft living room with a desk by the window')."
+
 export interface GeneratedRoomResult {
   engine: "lecodes-ai" | "on-device"
+  rejected?: boolean
+  rejectReason?: string
   roomName: string
   summary: string
   wallColor: string
@@ -34,6 +55,14 @@ export interface GeneratedRoomResult {
   score: number
   elapsedMs: number
   fallbackReason?: string
+}
+
+export interface BlueprintImportResult extends GeneratedRoomResult {
+  roomWidthM: number
+  roomDepthM: number
+  roomHeightM: number
+  doorWall: RoomProject["room"]["door"]["wall"]
+  windowWall: RoomProject["room"]["window"]["wall"]
 }
 
 /**
@@ -53,6 +82,24 @@ export const runHybridRoomOptimization = async (
   const t0 = Date.now()
   const trimmedPrompt = customPrompt.trim()
   const beforeReport = evaluateErgonomics(project)
+
+  if (isOffTopicPrompt(trimmedPrompt)) {
+    const reason = offTopicMessage(lang)
+    return {
+      engine: "on-device",
+      goal,
+      rejected: true,
+      rejectReason: reason,
+      summary: reason,
+      tips: [],
+      scoreBefore: beforeReport.score,
+      scoreAfter: beforeReport.score,
+      placements: project.items.map((i) => ({ id: i.id, x: i.x, z: i.z, rotationDeg: i.rotationDeg })),
+      movedCount: 0,
+      elapsedMs: Math.max(1, Date.now() - t0),
+      customPrompt: trimmedPrompt,
+    }
+  }
 
   if (aiMode === "auto" && online.value && project.items.length > 0) {
     try {
@@ -74,6 +121,24 @@ export const runHybridRoomOptimization = async (
           rotationDeg: i.rotationDeg,
         })),
       })
+
+      if (res.rejected) {
+        const reason = res.rejectReason?.trim() || offTopicMessage(lang)
+        return {
+          engine: "lecodes-ai",
+          goal,
+          rejected: true,
+          rejectReason: reason,
+          summary: reason,
+          tips: [],
+          scoreBefore: beforeReport.score,
+          scoreAfter: beforeReport.score,
+          placements: project.items.map((i) => ({ id: i.id, x: i.x, z: i.z, rotationDeg: i.rotationDeg })),
+          movedCount: 0,
+          elapsedMs: Math.max(1, Date.now() - t0),
+          customPrompt: trimmedPrompt || undefined,
+        }
+      }
 
       const placements = sanitizeAiPlacements(project, res.placements)
       const simulated: RoomProject = {
@@ -256,9 +321,41 @@ export const generateRoomWithAi = async (
   aiMode: AiMode,
 ): Promise<GeneratedRoomResult> => {
   const t0 = Date.now()
+
+  if (isOffTopicPrompt(req.prompt)) {
+    const reason = offTopicMessage(req.language)
+    return {
+      engine: "on-device",
+      rejected: true,
+      rejectReason: reason,
+      roomName: "",
+      summary: reason,
+      wallColor: "#EFECE4",
+      floorStyle: "oak",
+      items: [],
+      score: 0,
+      elapsedMs: Math.max(1, Date.now() - t0),
+    }
+  }
+
   if (aiMode === "auto" && online.value) {
     try {
       const res = await generateRoomFromPrompt(req)
+      if (res.rejected) {
+        const reason = res.rejectReason?.trim() || offTopicMessage(req.language)
+        return {
+          engine: "lecodes-ai",
+          rejected: true,
+          rejectReason: reason,
+          roomName: "",
+          summary: reason,
+          wallColor: "#EFECE4",
+          floorStyle: "oak",
+          items: [],
+          score: 0,
+          elapsedMs: Math.max(1, Date.now() - t0),
+        }
+      }
       const validSpecs = (Array.isArray(res.items) ? res.items : [])
         .filter((it) => it && VALID_KINDS.has(it.kind))
         .slice(0, 9)
@@ -342,4 +439,174 @@ export const generateRoomWithAi = async (
   }
 
   return generateRoomOnDevice(req)
+}
+
+const validWall = (w: string | undefined, fallback: RoomProject["room"]["door"]["wall"]): RoomProject["room"]["door"]["wall"] =>
+  w === "north" || w === "south" || w === "west" || w === "east" ? w : fallback
+
+/**
+ * Vision AI Blueprint Importer:
+ * Sends the user's uploaded developer floorplan image (`File`) to LeCodes Server Vision AI,
+ * validates dimensions & furniture geometrically, and returns a ready-to-open 3D room.
+ */
+export const importRoomFromBlueprintImage = async (
+  file: File,
+  lang: Language,
+  targetBudgetRub: number,
+  notes?: string,
+): Promise<BlueprintImportResult> => {
+  const t0 = Date.now()
+  if (!online.value) {
+    return {
+      engine: "on-device",
+      rejected: true,
+      rejectReason:
+        lang === "ru"
+          ? "Для распознавания чертежа по фото требуется подключение к сети (LeCodes Vision AI)."
+          : "An internet connection is required for LeCodes Vision AI blueprint recognition.",
+      roomName: "",
+      summary: "",
+      wallColor: "#EFECE4",
+      floorStyle: "oak",
+      items: [],
+      score: 0,
+      elapsedMs: Math.max(1, Date.now() - t0),
+      roomWidthM: 4.2,
+      roomDepthM: 3.8,
+      roomHeightM: 2.7,
+      doorWall: "south",
+      windowWall: "north",
+    }
+  }
+
+  try {
+    const res = await importRoomFromBlueprint(file, lang, targetBudgetRub, notes)
+    if (res.rejected) {
+      const reason =
+        res.rejectReason?.trim() ||
+        (lang === "ru"
+          ? "На фото не распознан чертёж или план комнаты. Загрузите схему планировки от застройщика."
+          : "Could not recognize a floorplan in this image. Please upload a room blueprint or plan.")
+      return {
+        engine: "lecodes-ai",
+        rejected: true,
+        rejectReason: reason,
+        roomName: "",
+        summary: reason,
+        wallColor: "#EFECE4",
+        floorStyle: "oak",
+        items: [],
+        score: 0,
+        elapsedMs: Math.max(1, Date.now() - t0),
+        roomWidthM: 4.2,
+        roomDepthM: 3.8,
+        roomHeightM: 2.7,
+        doorWall: "south",
+        windowWall: "north",
+      }
+    }
+
+    const roomWidthM = Math.max(2.2, Math.min(9.0, Math.round((Number(res.roomWidthM) || 4.4) * 20) / 20))
+    const roomDepthM = Math.max(2.2, Math.min(9.0, Math.round((Number(res.roomDepthM) || 3.8) * 20) / 20))
+    const roomHeightM = Math.max(2.3, Math.min(3.8, Math.round((Number(res.roomHeightM) || 2.7) * 20) / 20))
+    const doorWall = validWall(res.doorWall, "south")
+    const windowWall = validWall(res.windowWall, doorWall === "north" ? "south" : "north")
+    const wallColor = validHex(res.wallColor, "#EFECE4")
+    const floorStyle: FloorStyle =
+      res.floorStyle === "walnut" || res.floorStyle === "concrete" ? res.floorStyle : "oak"
+
+    const draft = createEmptyRoomProject(
+      "draft-blueprint-ai",
+      res.roomName?.trim() || (lang === "ru" ? "Комната по чертежу" : "Blueprint Room"),
+      roomWidthM,
+      roomDepthM,
+      roomHeightM,
+      wallColor,
+      floorStyle,
+    )
+    draft.room.door.wall = doorWall
+    draft.room.window.wall = windowWall
+    draft.targetBudgetRub = targetBudgetRub
+
+    const validSpecs = (Array.isArray(res.items) ? res.items : [])
+      .filter((it) => it && VALID_KINDS.has(it.kind))
+      .slice(0, 9)
+
+    const builtItems = validSpecs.map((spec, idx) => {
+      const base = buildItemFromSpec(
+        spec.kind,
+        idx,
+        spec.x,
+        spec.z,
+        spec.rotationDeg,
+        spec.color,
+        spec.accentColor,
+      )
+      const clamped = clampItemToRoom(base, draft.room, 0.04)
+      return { ...base, x: clamped.x, z: clamped.z }
+    })
+    draft.items = builtItems
+
+    const sanitized = sanitizeAiPlacements(
+      draft,
+      builtItems.map((i) => ({ id: i.id, x: i.x, z: i.z, rotationDeg: i.rotationDeg })),
+    )
+    const sim: RoomProject = {
+      ...draft,
+      items: builtItems.map((it) => {
+        const p = sanitized.find((s) => s.id === it.id)
+        return p ? { ...it, x: p.x, z: p.z, rotationDeg: p.rotationDeg } : it
+      }),
+    }
+    const rep = evaluateErgonomics(sim)
+    let finalItems = sim.items
+    let finalScore = rep.score
+
+    if (rep.collisions.length > 0 || rep.doorBlockedIds.length > 0) {
+      const refined = optimizeRoomLayout(sim, "spacious", lang, notes ?? "")
+      finalItems = sim.items.map((it) => {
+        const p = refined.placements.find((pl) => pl.id === it.id)
+        return p ? { ...it, x: p.x, z: p.z, rotationDeg: p.rotationDeg } : it
+      })
+      finalScore = refined.scoreAfter
+    }
+
+    return {
+      engine: "lecodes-ai",
+      roomName: draft.name,
+      summary: res.summary?.trim() || "",
+      wallColor,
+      floorStyle,
+      items: finalItems,
+      score: finalScore,
+      elapsedMs: Math.max(1, Date.now() - t0),
+      roomWidthM,
+      roomDepthM,
+      roomHeightM,
+      doorWall,
+      windowWall,
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Vision AI unavailable"
+    return {
+      engine: "on-device",
+      rejected: true,
+      rejectReason:
+        lang === "ru"
+          ? `Не удалось распознать чертёж (${msg}). Попробуйте более чёткое фото плана.`
+          : `Blueprint import failed (${msg}). Try a clearer floorplan image.`,
+      roomName: "",
+      summary: "",
+      wallColor: "#EFECE4",
+      floorStyle: "oak",
+      items: [],
+      score: 0,
+      elapsedMs: Math.max(1, Date.now() - t0),
+      roomWidthM: 4.2,
+      roomDepthM: 3.8,
+      roomHeightM: 2.7,
+      doorWall: "south",
+      windowWall: "north",
+    }
+  }
 }

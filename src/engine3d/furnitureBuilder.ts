@@ -506,11 +506,131 @@ export const buildFurnitureNode = (
           heightSegments: 10,
           position: [ox, oy, oz],
           material: dark ? leafDark : leafMat,
-          castShadows: true,
+          castShadows: cast,
           receiveShadows: true,
         })
         root.add(sp)
       }
+      break
+    }
+
+    case "ottoman": {
+      const legH = 0.08
+      const bodyH = H - legH
+      addCyl(root, Math.min(W, D) * 0.48, bodyH, [0, legH + bodyH * 0.5, 0], mainFabric, cast)
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addCyl(root, 0.02, legH, [sx * (W * 0.28), legH * 0.5, sz * (D * 0.28)], darkWood, cast)
+        }
+      }
+      break
+    }
+
+    case "side_table": {
+      const topT = 0.035
+      addCyl(root, Math.min(W, D) * 0.49, topT, [0, H - topT * 0.5, 0], mainWood, cast)
+      addCyl(root, 0.022, H - topT - 0.03, [0, (H - topT) * 0.5, 0], darkMetal, cast)
+      addCyl(root, Math.min(W, D) * 0.34, 0.025, [0, 0.013, 0], darkMetal, cast)
+      break
+    }
+
+    case "bed_single": {
+      const legH = 0.14
+      const baseH = 0.2
+      const matH = 0.2
+      const headT = 0.1
+      addBox(root, [W, baseH, D], [0, legH + baseH * 0.5, 0], mainWood, cast)
+      addBox(root, [W + 0.03, H - legH, headT], [0, legH + (H - legH) * 0.5, -D * 0.5 + headT * 0.5], mainFabric, cast)
+      const mattressMat = fabricMat("#F4F2EC")
+      addBox(root, [W - 0.07, matH, D - headT - 0.06], [0, legH + baseH + matH * 0.5 - 0.02, headT * 0.5], mattressMat, cast)
+      const duvetLen = (D - headT) * 0.65
+      addBox(root, [W - 0.04, matH * 0.72, duvetLen], [0, legH + baseH + matH * 0.55, D * 0.5 - duvetLen * 0.5 - 0.02], accentFabric, cast)
+      addBox(root, [W * 0.68, 0.13, 0.34], [0, legH + baseH + matH + 0.03, -D * 0.5 + headT + 0.24], mattressMat, cast)
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addCyl(root, 0.022, legH, [sx * (W * 0.5 - 0.08), legH * 0.5, sz * (D * 0.5 - 0.08)], darkWood, cast)
+        }
+      }
+      break
+    }
+
+    case "dresser": {
+      const legH = 0.14
+      const bodyH = H - legH
+      addBox(root, [W, bodyH, D], [0, legH + bodyH * 0.5, 0], mainWood, cast)
+      const rows = 3
+      const rowH = bodyH / rows
+      for (let i = 0; i < rows; i++) {
+        const dy = legH + rowH * (i + 0.5)
+        addBox(root, [W - 0.05, rowH - 0.025, 0.018], [0, dy, D * 0.5 + 0.004], mainWood, false)
+        addBox(root, [W * 0.22, 0.016, 0.022], [0, dy, D * 0.5 + 0.02], lightMetal, false)
+      }
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addCyl(root, 0.018, legH, [sx * (W * 0.5 - 0.08), legH * 0.5, sz * (D * 0.5 - 0.06)], darkMetal, cast)
+        }
+      }
+      break
+    }
+
+    case "dining_table": {
+      const topT = 0.045
+      addBox(root, [W, topT, D], [0, H - topT * 0.5, 0], mainWood, cast)
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addBox(
+            root,
+            [0.055, H - topT, 0.055],
+            [sx * (W * 0.5 - 0.1), (H - topT) * 0.5, sz * (D * 0.5 - 0.09)],
+            darkMetal,
+            cast,
+          )
+        }
+      }
+      break
+    }
+
+    case "dining_chair": {
+      const seatY = 0.45
+      addBox(root, [W * 0.88, 0.055, D * 0.86], [0, seatY, 0], mainFabric, cast)
+      const backH = H - seatY
+      addBox(root, [W * 0.84, backH, 0.055], [0, seatY + backH * 0.5, -D * 0.4], mainFabric, cast)
+      for (const sx of [-1, 1]) {
+        for (const sz of [-1, 1]) {
+          addCyl(root, 0.016, seatY, [sx * (W * 0.38), seatY * 0.5, sz * (D * 0.36)], darkWood, cast)
+        }
+      }
+      break
+    }
+
+    case "kitchen_island": {
+      const topT = 0.05
+      const baseH = H - topT
+      const counterMat = cachedMat(`stone:${item.accentColor || "#E8E3DA"}`, () =>
+        Material.lit({ color: item.accentColor || "#E8E3DA", roughness: 0.28, metallic: 0.05 }),
+      )
+      addBox(root, [W - 0.08, baseH, D - 0.14], [0, baseH * 0.5, -0.05], mainWood, cast)
+      addBox(root, [W, topT, D], [0, H - topT * 0.5, 0], counterMat, cast)
+      // Subtle cabinet door handles on front
+      for (const hx of [-W * 0.25, W * 0.25]) {
+        addBox(root, [0.16, 0.016, 0.02], [hx, baseH * 0.72, D * 0.5 - 0.06], lightMetal, false)
+      }
+      break
+    }
+
+    case "mirror_floor": {
+      const frameT = 0.045
+      const glassMat = cachedMat("mirror:glass", () =>
+        Material.lit({ color: "#DCE6EE", roughness: 0.08, metallic: 0.9 }),
+      )
+      const panel = new Node()
+      panel.position = [0, H * 0.5, 0]
+      panel.eulerAngles = [-8, 0, 0]
+      addBox(panel, [W, H, 0.035], [0, 0, 0], mainWood, cast)
+      addBox(panel, [W - frameT * 2, H - frameT * 2, 0.015], [0, 0, 0.018], glassMat, false)
+      root.add(panel)
+      // Back support stand
+      addBox(root, [W * 0.5, H * 0.55, 0.025], [0, H * 0.28, -D * 0.32], darkMetal, false)
       break
     }
   }

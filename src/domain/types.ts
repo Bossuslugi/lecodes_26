@@ -16,23 +16,31 @@ export type CameraMode = "orbit" | "top" | "walk"
 
 export type ArSessionMode = "diorama" | "item" | "tape"
 
-export type FurnitureCategory = "living" | "bedroom" | "work" | "storage" | "decor"
+export type FurnitureCategory = "living" | "bedroom" | "dining" | "work" | "storage" | "decor"
 
 export type FurnitureKind =
   | "sofa"
   | "corner_sofa"
   | "armchair"
+  | "ottoman"
   | "coffee_table"
+  | "side_table"
   | "tv_stand"
   | "rug"
   | "bed_double"
+  | "bed_single"
   | "nightstand"
+  | "dresser"
   | "wardrobe"
+  | "dining_table"
+  | "dining_chair"
+  | "kitchen_island"
   | "desk"
   | "office_chair"
   | "bookshelf"
   | "floor_lamp"
   | "plant"
+  | "mirror_floor"
 
 export interface WallOpening {
   wall: WallSide
@@ -184,6 +192,8 @@ export interface AiOptimizationResult {
   movedCount?: number
   elapsedMs?: number
   customPrompt?: string
+  rejected?: boolean
+  rejectReason?: string
 }
 
 export interface AppSettings {

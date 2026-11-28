@@ -55,12 +55,16 @@ export const ICONS = {
   table: assetIcon("lucide:table"),
   tv: assetIcon("lucide:tv"),
   bedDouble: assetIcon("lucide:bed-double"),
+  bedSingle: assetIcon("lucide:bed-single"),
   doorClosed: assetIcon("lucide:door-closed"),
   monitor: assetIcon("lucide:monitor"),
   user: assetIcon("lucide:user"),
   library: assetIcon("lucide:library"),
   lampFloor: assetIcon("lucide:lamp-floor"),
   sprout: assetIcon("lucide:sprout"),
+  utensils: assetIcon("lucide:utensils"),
+  imagePlus: assetIcon("lucide:image-plus"),
+  upload: assetIcon("lucide:upload"),
 } as const
 
 export type IconSource = (typeof ICONS)[keyof typeof ICONS]
@@ -68,21 +72,30 @@ export type IconSource = (typeof ICONS)[keyof typeof ICONS]
 export const furnitureIcon = (kind: FurnitureKind): IconSource => {
   switch (kind) {
     case "sofa":
-      return ICONS.sofa
     case "corner_sofa":
       return ICONS.sofa
     case "armchair":
+    case "dining_chair":
       return ICONS.armchair
+    case "ottoman":
+    case "nightstand":
+    case "dresser":
+      return ICONS.box
     case "coffee_table":
+    case "side_table":
+    case "kitchen_island":
       return ICONS.table
+    case "dining_table":
+      return ICONS.utensils
     case "tv_stand":
       return ICONS.tv
     case "rug":
+    case "mirror_floor":
       return ICONS.square
     case "bed_double":
       return ICONS.bedDouble
-    case "nightstand":
-      return ICONS.box
+    case "bed_single":
+      return ICONS.bedSingle
     case "wardrobe":
       return ICONS.doorClosed
     case "desk":

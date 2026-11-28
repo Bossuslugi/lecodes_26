@@ -1,3 +1,4 @@
+import { importRoomFromBlueprintImage } from "../ai/advisorClient"
 import { drawRoomThumbnail } from "../canvas/thumbnail"
 import { calculateBudget, formatMoney } from "../domain/budget"
 import { evaluateErgonomics } from "../domain/ergonomics"
@@ -7,6 +8,7 @@ import {
   activeProjectIdSig,
   activeProjectSig,
   budgetSummarySig,
+  createRoomProject,
   deleteProject,
   duplicateProject,
   ergonomicsReportSig,
@@ -26,7 +28,51 @@ export const createProjectsScreen = (opts: {
 }): UIScreen => {
   const wizard = createRoomWizard(() => opts.onOpenStudio3D(false))
   const arUnsupportedOpenSig = signal(false)
+  const bpUploadingSig = signal(false)
   const arUnsupportedModal = createArUnsupportedModal(arUnsupportedOpenSig, () => opts.onOpenStudio3D(true))
+
+  const handleQuickBlueprintImport = async (): Promise<void> => {
+    if (bpUploadingSig.value) return
+    try {
+      const picked = await openFilePicker({ accept: "image/*", multiple: false })
+      if (!picked) return
+      bpUploadingSig.value = true
+      haptic("selection")
+      const res = await importRoomFromBlueprintImage(
+        picked,
+        settingsSig.value.language,
+        activeProjectSig.value.targetBudgetRub,
+      )
+      if (res.rejected) {
+        haptic("warning")
+        toast(res.rejectReason || t("wizardAiErrorTitle"))
+        return
+      }
+      createRoomProject({
+        name: res.roomName,
+        width: res.roomWidthM,
+        depth: res.roomDepthM,
+        height: res.roomHeightM,
+        wallColor: res.wallColor,
+        floorStyle: res.floorStyle,
+        doorWall: res.doorWall,
+        windowWall: res.windowWall,
+        targetBudgetRub: activeProjectSig.value.targetBudgetRub,
+        items: res.items,
+      })
+      haptic("success")
+      toast(
+        t("importBlueprintToast", {
+          w: res.roomWidthM.toFixed(1),
+          d: res.roomDepthM.toFixed(1),
+          n: res.items.length,
+        }),
+      )
+      opts.onOpenStudio3D(false)
+    } finally {
+      bpUploadingSig.value = false
+    }
+  }
 
   // Live architectural preview canvas for the active project hero card
   const heroCanvas = new Canvas(340, 178, { pixelRatio: 2 })
@@ -167,35 +213,64 @@ export const createProjectsScreen = (opts: {
             { name: "projects-open-3d-btn", icon: ICONS.orbit, fullWidth: true },
           ),
 
-          // Highlighted AI Room Generator CTA right on the main screen
-          UIButton(
-            UIRow(
-              UIImage(ICONS.sparkles).style({ width: 16, height: 16, tintColor: colors.accent }),
-              UIText(() => t("generateRoomAiBtn")).style({
-                color: colors.accent,
-                fontSize: 14,
-                fontWeight: 700,
+          // Highlighted AI Room Generator & Blueprint Vision AI CTAs right on the main screen
+          UIRow(
+            UIButton(
+              UIRow(
+                UIImage(ICONS.sparkles).style({ width: 15, height: 15, tintColor: colors.accent }),
+                UIText(() => t("generateRoomAiBtn")).style({
+                  color: colors.accent,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }),
+              ).style({ alignItems: "center", justifyContent: "center", gap: 6 }),
+            )
+              .named("projects-ai-room-btn")
+              .style({
+                flexGrow: 1,
+                flexBasis: 0,
+                bgColor: colors.accentSoft,
+                borderColor: colors.accent,
+                borderWidth: 1,
+                borderRadius: 13,
+                py: 12,
+                px: 10,
+                alignItems: "center",
+                justifyContent: "center",
+                $pressed: { opacity: 0.82 },
+              })
+              .onClick(() => {
+                haptic("selection")
+                wizard.openCreate()
               }),
-            ).style({ alignItems: "center", justifyContent: "center", gap: 8 }),
-          )
-            .named("projects-ai-room-btn")
-            .style({
-              bgColor: colors.accentSoft,
-              borderColor: colors.accent,
-              borderWidth: 1,
-              borderRadius: 13,
-              py: 12,
-              px: 16,
-              mt: 8,
-              alignSelf: "stretch",
-              alignItems: "center",
-              justifyContent: "center",
-              $pressed: { opacity: 0.82 },
-            })
-            .onClick(() => {
-              haptic("selection")
-              wizard.openCreate()
-            }),
+            UIButton(
+              UIRow(
+                UIImage(ICONS.imagePlus).style({ width: 15, height: 15, tintColor: colors.accent }),
+                UIText(() => (bpUploadingSig.value ? t("importBlueprintBusy") : t("importBlueprintBtn"))).style({
+                  color: colors.accent,
+                  fontSize: 12,
+                  fontWeight: 700,
+                }),
+              ).style({ alignItems: "center", justifyContent: "center", gap: 6 }),
+            )
+              .named("projects-blueprint-ai-btn")
+              .style({
+                flexGrow: 1,
+                flexBasis: 0,
+                bgColor: colors.accentSoft,
+                borderColor: colors.accent,
+                borderWidth: 1,
+                borderRadius: 13,
+                py: 12,
+                px: 10,
+                alignItems: "center",
+                justifyContent: "center",
+                $pressed: { opacity: 0.82 },
+              })
+              .onClick(() => {
+                void handleQuickBlueprintImport()
+              }),
+          ).style({ gap: 8, mt: 8, alignSelf: "stretch" }),
 
           // Secondary quick actions: AR Laser Tape + Room Settings
           UIRow(

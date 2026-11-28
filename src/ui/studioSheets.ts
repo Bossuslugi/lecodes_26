@@ -43,9 +43,9 @@ export const createStudioSheets = (opts: {
 
   const activeCategorySig = signal<"all" | FurnitureCategory>("all")
 
-  // AI sheet state
+  // AI sheet state (plain string for input so mobile keyboard never lags or loses focus)
   const aiGoalSig = signal<OptimizationGoal>("spacious")
-  const aiPromptSig = signal("")
+  let aiPromptText = ""
   const aiLoadingSig = signal(false)
   const aiResultSig = signal<AiOptimizationResult | null>(null)
   const aiPromptInput = UIInput()
@@ -65,7 +65,7 @@ export const createStudioSheets = (opts: {
       mb: 8,
     })
     .onChange((val) => {
-      aiPromptSig.value = val
+      aiPromptText = val
     })
 
   const closeAll = (): void => {
@@ -499,11 +499,15 @@ export const createStudioSheets = (opts: {
         aiGoalSig.value,
         settingsSig.value.language,
         settingsSig.value.aiMode,
-        aiPromptSig.value,
+        aiPromptText,
       )
       aiResultSig.value = res
-      haptic("success")
-      toast(res.engine === "lecodes-ai" ? t("aiDoneCloudToast") : t("aiDoneLocalToast"))
+      if (res.rejected) {
+        haptic("warning")
+      } else {
+        haptic("success")
+        toast(res.engine === "lecodes-ai" ? t("aiDoneCloudToast") : t("aiDoneLocalToast"))
+      }
     } finally {
       aiLoadingSig.value = false
     }
@@ -621,7 +625,7 @@ export const createStudioSheets = (opts: {
                 })
                 .onClick(() => {
                   const text = t(chip.key)
-                  aiPromptSig.value = text
+                  aiPromptText = text
                   aiPromptInput.value = text
                   haptic("selection")
                 }),
@@ -639,6 +643,29 @@ export const createStudioSheets = (opts: {
           UIColumn(() => {
             const res = aiResultSig.value
             if (!res) return []
+            if (res.rejected) {
+              return [
+                UIRow(
+                  UIImage(ICONS.alertTriangle).style({ width: 17, height: 17, tintColor: colors.warning, flexShrink: 0, mt: 1 }),
+                  UIText(res.rejectReason || res.summary).style({
+                    color: colors.text,
+                    fontSize: 13,
+                    lineHeight: 19,
+                    flexGrow: 1,
+                    flexShrink: 1,
+                  }),
+                ).style({
+                  bgColor: colors.warningSoft,
+                  borderColor: colors.warning,
+                  borderWidth: 1,
+                  borderRadius: 12,
+                  p: 12,
+                  gap: 8,
+                  mt: 14,
+                  alignItems: "flex-start",
+                }),
+              ]
+            }
             const sec = res.elapsedMs !== undefined ? ` · ${(res.elapsedMs / 1000).toFixed(res.elapsedMs >= 1000 ? 1 : 2)}s` : ""
             const engineLabel =
               (res.engine === "lecodes-ai" ? t("aiEngineLeCodes") : t("aiEngineOnDevice")) + sec

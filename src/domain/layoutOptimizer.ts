@@ -209,24 +209,32 @@ const generateInteriorCandidates = (
 const priorityOf = (item: FurnitureItem): number => {
   switch (item.kind) {
     case "bed_double":
+    case "bed_single":
     case "corner_sofa":
     case "sofa":
       return 1
     case "wardrobe":
+    case "kitchen_island":
       return 2
     case "desk":
+    case "dining_table":
       return 3
     case "tv_stand":
     case "bookshelf":
+    case "dresser":
       return 4
     case "office_chair":
+    case "dining_chair":
     case "nightstand":
     case "coffee_table":
       return 5
     case "armchair":
+    case "ottoman":
+    case "side_table":
       return 6
     case "floor_lamp":
     case "plant":
+    case "mirror_floor":
       return 7
     case "rug":
       return 8
