@@ -1,0 +1,37 @@
+{
+  "name": "catalog-add-and-blueprint-export",
+  "width": 390,
+  "height": 844,
+  "device": "iphone",
+  "steps": [
+    {
+      "expect": { "text": "Planiro 3D" }
+    },
+    {
+      "tap": "Каталог",
+      "expect": { "text": "Каталог мебели" },
+      "screenshot": "shots/05-catalog.png"
+    },
+    {
+      "tap": "catalog-filter-work",
+      "expect": { "node": "catalog-add-desk" }
+    },
+    {
+      "tap": "catalog-add-desk",
+      "expect": { "toast": "Добавлено" }
+    },
+    {
+      "tap": "Чертёж",
+      "expect": { "text": "Чертёж и смета" },
+      "screenshot": "shots/06-blueprint.png"
+    },
+    {
+      "tap": "plan-copy-spec-btn",
+      "expect": { "toast": "Смета скопирована" }
+    },
+    {
+      "tap": "plan-share-png-btn",
+      "expect": { "toast": "Чертёж готов" }
+    }
+  ]
+}

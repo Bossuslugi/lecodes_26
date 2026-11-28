@@ -1,0 +1,46 @@
+{
+  "name": "smoke-projects-and-3d-studio",
+  "width": 390,
+  "height": 844,
+  "device": "iphone",
+  "steps": [
+    {
+      "expect": { "text": "Planiro 3D" },
+      "screenshot": "shots/01-projects.png"
+    },
+    {
+      "expect": { "text": "Сканди-студия 18 м²" }
+    },
+    {
+      "tap": "project-card-preset-office",
+      "expect": { "text": "Кабинет разработчика 10.5 м²" }
+    },
+    {
+      "tap": "projects-open-3d-btn",
+      "expect": { "node": "hud-add-btn" },
+      "screenshot": "shots/02-studio-3d.png"
+    },
+    {
+      "tap": "hud-audit-btn",
+      "expect": { "text": "Инженерный аудит эргономики" },
+      "screenshot": "shots/03-audit-sheet.png"
+    },
+    {
+      "tap": "audit-fix-ai-btn",
+      "expect": { "node": "ai-run-btn" }
+    },
+    {
+      "tap": "ai-run-btn",
+      "expect": { "node": "ai-apply-layout-btn" },
+      "screenshot": "shots/04-ai-result.png"
+    },
+    {
+      "tap": "ai-apply-layout-btn",
+      "expect": { "node": "hud-add-btn" }
+    },
+    {
+      "tap": "studio-back-btn",
+      "expect": { "node": "projects-open-3d-btn" }
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Planiro 3D",
+  "plugins": {
+    "ar": {},
+    "native-ui": {}
+  }
+}

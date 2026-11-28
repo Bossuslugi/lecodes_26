@@ -1,0 +1,19 @@
+{
+  "name": "planiro-3d",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Planiro 3D — Smart 3D & AR Room Architect with Live Ergonomics Audit, Daylight Simulation, Hybrid AI Optimizer & Blueprint PNG Export on LeCodes",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test:unit": "node --import ./unit-tests/ts-resolve.mjs --test unit-tests/*.test.ts",
+    "build": "lecodes compile -o app.js",
+    "render": "lecodes render --png shots/home.png --yes",
+    "test:flows": "lecodes test",
+    "verify": "npm run typecheck && npm run test:unit && npm run build && npm run test:flows"
+  },
+  "devDependencies": {
+    "lecodes-cli": "2.14.9",
+    "typescript": "^5.8.3"
+  }
+}

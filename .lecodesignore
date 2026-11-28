@@ -1,0 +1,15 @@
+# Files excluded from LeCodes platform sync (`lecodes push` / le.codes/app/)
+screenshot.png
+shots/
+design/comments/
+
+# Local engineering / SDD / Node tooling files (not part of the LeCodes runtime bundle)
+specs/
+unit-tests/
+package.json
+package-lock.json
+LICENSE
+CLAUDE.md
+.claude/
+app.js
+dist/

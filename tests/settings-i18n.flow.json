@@ -1,0 +1,28 @@
+{
+  "name": "settings-i18n-and-theme",
+  "width": 390,
+  "height": 844,
+  "device": "android",
+  "steps": [
+    {
+      "expect": { "text": "Planiro 3D" }
+    },
+    {
+      "tap": "Настройки",
+      "expect": { "text": "Настройки" },
+      "screenshot": "shots/07-settings-ru-light.png"
+    },
+    {
+      "tap": "settings-lang-en",
+      "expect": { "text": "Settings" }
+    },
+    {
+      "tap": "settings-theme-dark",
+      "expect": { "text": "LeCodes Runtime Capabilities" },
+      "screenshot": "shots/08-settings-en-dark.png"
+    },
+    {
+      "expect": { "text": "Blueprint" }
+    }
+  ]
+}
