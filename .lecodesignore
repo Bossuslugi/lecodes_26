@@ -13,3 +13,5 @@ CLAUDE.md
 .claude/
 app.js
 dist/
+presentation/
+demo/
