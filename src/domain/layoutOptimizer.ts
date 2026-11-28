@@ -2,6 +2,7 @@ import { getCatalogSpec } from "./catalog"
 import { evaluateErgonomics } from "./ergonomics"
 import {
   clampItemToRoom,
+  findFreeSpotForNewItem,
   getOpeningWorld,
   isItemInsideRoom,
   normalizeAngle,
@@ -284,11 +285,32 @@ export const sanitizeAiPlacements = (
         accepted.some((a) => !getCatalogSpec(a.kind).isFloorDecor && obbIntersects(candidate, a, -0.01)))
 
     if (collides) {
-      // Keep original clamped position if AI placement causes collision
-      const fallbackPos = clampItemToRoom(orig, project.room, 0.03)
-      const safe: FurnitureItem = { ...orig, x: fallbackPos.x, z: fallbackPos.z }
-      accepted.push(safe)
-      result.push({ id: orig.id, x: safe.x, z: safe.z, rotationDeg: safe.rotationDeg })
+      // Nudge colliding AI placement to the nearest collision-free spot instead of reverting to old position
+      const freeSpot = findFreeSpotForNewItem(
+        project.room,
+        accepted,
+        candidate.width,
+        candidate.depth,
+        isDecor,
+      )
+      const nudged: FurnitureItem = {
+        ...candidate,
+        x: freeSpot.x,
+        z: freeSpot.z,
+      }
+      const stillCollides =
+        obbBlocksDoor(nudged, project.room) ||
+        accepted.some((a) => !getCatalogSpec(a.kind).isFloorDecor && obbIntersects(nudged, a, -0.01))
+      const chosen = stillCollides
+        ? { ...orig, ...clampItemToRoom(orig, project.room, 0.03) }
+        : nudged
+      accepted.push(chosen)
+      result.push({
+        id: orig.id,
+        x: Math.round(chosen.x * 100) / 100,
+        z: Math.round(chosen.z * 100) / 100,
+        rotationDeg: chosen.rotationDeg,
+      })
     } else {
       accepted.push(candidate)
       result.push({
@@ -421,7 +443,7 @@ export const optimizeRoomLayout = (
   const afterProject: RoomProject = { ...project, items: finalItems }
   const afterReport = evaluateErgonomics(afterProject)
 
-  // Allow applying new layout when collisions/door improve, score holds, or user gave a custom wish with 0 new errors
+  // Allow applying new layout when collisions/door improve, score holds, or user asked for a fresh rearrangement with 0 new errors
   const noWorseErrors =
     afterReport.collisions.length <= beforeReport.collisions.length &&
     afterReport.doorBlockedIds.length <= beforeReport.doorBlockedIds.length
@@ -429,7 +451,7 @@ export const optimizeRoomLayout = (
     afterReport.collisions.length < beforeReport.collisions.length ||
     afterReport.doorBlockedIds.length < beforeReport.doorBlockedIds.length ||
     afterReport.score >= beforeReport.score ||
-    (trimmedPrompt.length > 0 && noWorseErrors && afterReport.score >= beforeReport.score - 4)
+    (noWorseErrors && afterReport.score >= beforeReport.score - 8)
 
   const chosenItems = useNew ? finalItems : project.items
   const chosenReport = useNew ? afterReport : beforeReport

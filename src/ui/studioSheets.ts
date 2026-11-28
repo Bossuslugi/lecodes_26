@@ -720,6 +720,16 @@ export const createStudioSheets = (opts: {
                         applyGeneratedItemsToActiveRoom(res.generatedItems, res.palette)
                       } else {
                         applyOptimizedPlacements(res.placements)
+                        // If user asked for a style/color change in prompt, apply wall/floor palette together in one tap
+                        if (
+                          res.palette &&
+                          res.customPrompt &&
+                          /лофт|стил|цвет|стен|пол|тёмн|темн|светл|сканд|кирпич|бетон|уют|loft|style|color|wall|floor|dark|cozy/i.test(
+                            res.customPrompt,
+                          )
+                        ) {
+                          applyPaletteSuggestion(res.palette)
+                        }
                       }
                       haptic("success")
                       toast(t("aiAppliedToast"))
