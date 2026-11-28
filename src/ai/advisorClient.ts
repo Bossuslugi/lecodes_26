@@ -1,9 +1,38 @@
+import { FURNITURE_CATALOG, getCatalogSpec } from "../domain/catalog"
 import { evaluateErgonomics } from "../domain/ergonomics"
+import { clampItemToRoom, normalizeAngle } from "../domain/geometry"
 import { countMovedItems, optimizeRoomLayout, sanitizeAiPlacements } from "../domain/layoutOptimizer"
-import type { AiMode, AiOptimizationResult, Language, OptimizationGoal, RoomProject } from "../domain/types"
-import { analyzeAndOptimizeRoom } from "./designer.server"
+import { createEmptyRoomProject } from "../domain/presets"
+import type {
+  AiMode,
+  AiOptimizationResult,
+  FloorStyle,
+  FurnitureItem,
+  FurnitureKind,
+  Language,
+  OptimizationGoal,
+  RoomProject,
+} from "../domain/types"
+import {
+  analyzeAndOptimizeRoom,
+  generateRoomFromPrompt,
+  type GenerateRoomAiRequest,
+} from "./designer.server"
 
 const ALLOWED_WALLS = new Set(["#EFECE4", "#E7E2D6", "#E4EAE6", "#E5E8EE", "#EDE2DC", "#D7DBE0"])
+const VALID_KINDS = new Set<FurnitureKind>(FURNITURE_CATALOG.map((c) => c.kind))
+
+export interface GeneratedRoomResult {
+  engine: "lecodes-ai" | "on-device"
+  roomName: string
+  summary: string
+  wallColor: string
+  floorStyle: FloorStyle
+  items: FurnitureItem[]
+  score: number
+  elapsedMs: number
+  fallbackReason?: string
+}
 
 /**
  * Hybrid AI advisor:
@@ -89,4 +118,205 @@ export const runHybridRoomOptimization = async (
   }
 
   return optimizeRoomLayout(project, goal, lang, trimmedPrompt)
+}
+
+const buildItemFromSpec = (
+  kind: FurnitureKind,
+  idx: number,
+  x = 0,
+  z = 0,
+  rotationDeg = 0,
+  color?: string,
+): FurnitureItem => {
+  const spec = getCatalogSpec(kind)
+  const validColor = color && /^#[0-9A-Fa-f]{6}$/.test(color) ? color : spec.defaultColor
+  return {
+    id: `ai-${kind}-${idx}-${Date.now().toString(36).slice(-3)}`,
+    kind,
+    x,
+    z,
+    rotationDeg: normalizeAngle(Math.round(rotationDeg / 15) * 15),
+    width: spec.defaultWidth,
+    depth: spec.defaultDepth,
+    height: spec.defaultHeight,
+    color: validColor,
+    accentColor: spec.defaultAccent,
+    priceRub: spec.defaultPriceRub,
+    owned: false,
+  }
+}
+
+const generateRoomOnDevice = (req: GenerateRoomAiRequest, fallbackReason?: string): GeneratedRoomResult => {
+  const t0 = Date.now()
+  const p = req.prompt.toLowerCase()
+  const isBedroom = /спальн|кроват|сон|bed|sleep/.test(p)
+  const isOffice = /кабинет|офис|рабоч|геймер|программ|office|work|desk|gamer|study/.test(p)
+  const isLiving = /гостин|кино|диван|тв|living|cinema|lounge|sofa/.test(p)
+  const isLoft = /лофт|бетон|минимал|темн|loft|concrete|minimal|dark/.test(p)
+  const isCozy = /уют|тепл|сканд|cozy|warm|scandi/.test(p)
+
+  let kinds: FurnitureKind[]
+  let defaultNameRu = "AI-студия"
+  let defaultNameEn = "AI Studio Room"
+  let goal: OptimizationGoal = "spacious"
+
+  if (isBedroom && isOffice) {
+    kinds = ["bed_double", "nightstand", "desk", "office_chair", "wardrobe", "floor_lamp", "rug"]
+    defaultNameRu = "Спальня-кабинет AI"
+    defaultNameEn = "AI Bedroom & Office"
+    goal = "focus"
+  } else if (isBedroom) {
+    kinds = ["bed_double", "nightstand", "nightstand", "wardrobe", "floor_lamp", "plant", "rug"]
+    defaultNameRu = "Уютная спальня AI"
+    defaultNameEn = "AI Cozy Bedroom"
+    goal = "cozy"
+  } else if (isOffice) {
+    kinds = ["desk", "office_chair", "bookshelf", "armchair", "floor_lamp", "plant", "rug"]
+    defaultNameRu = "Рабочий кабинет AI"
+    defaultNameEn = "AI Focus Office"
+    goal = "focus"
+  } else if (isLiving) {
+    kinds = ["sofa", "coffee_table", "tv_stand", "armchair", "floor_lamp", "plant", "rug"]
+    defaultNameRu = "Гостиная-лаунж AI"
+    defaultNameEn = "AI Lounge Living"
+    goal = "cozy"
+  } else {
+    kinds = ["sofa", "coffee_table", "desk", "office_chair", "tv_stand", "floor_lamp", "rug"]
+    defaultNameRu = "Сбалансированная студия AI"
+    defaultNameEn = "AI Balanced Studio"
+    goal = isCozy ? "cozy" : "spacious"
+  }
+
+  // Respect room size and target budget cleanly
+  const area = req.roomWidthM * req.roomDepthM
+  if (area < 12 && kinds.length > 5) {
+    kinds = kinds.slice(0, 5)
+  }
+
+  const wallColor = isLoft ? "#D7DBE0" : isCozy ? "#EDE2DC" : isOffice ? "#E4EAE6" : "#EFECE4"
+  const floorStyle: FloorStyle = isLoft ? "concrete" : isOffice ? "walnut" : "oak"
+
+  const rawItems = kinds.map((k, idx) => buildItemFromSpec(k, idx))
+  const draft = createEmptyRoomProject(
+    "draft-ai",
+    req.language === "ru" ? defaultNameRu : defaultNameEn,
+    req.roomWidthM,
+    req.roomDepthM,
+    req.roomHeightM,
+    wallColor,
+    floorStyle,
+  )
+  draft.room.door.wall = req.doorWall
+  draft.room.window.wall = req.windowWall
+  draft.targetBudgetRub = req.targetBudgetRub
+  draft.items = rawItems
+
+  const opt = optimizeRoomLayout(draft, goal, req.language, req.prompt)
+  const placedItems = rawItems.map((it) => {
+    const pos = opt.placements.find((pl) => pl.id === it.id)
+    return pos ? { ...it, x: pos.x, z: pos.z, rotationDeg: pos.rotationDeg } : it
+  })
+
+  return {
+    engine: "on-device",
+    roomName: req.language === "ru" ? defaultNameRu : defaultNameEn,
+    summary: opt.summary,
+    wallColor,
+    floorStyle,
+    items: placedItems,
+    score: opt.scoreAfter,
+    elapsedMs: Math.max(1, Date.now() - t0),
+    fallbackReason,
+  }
+}
+
+/**
+ * Hybrid AI Room Generator:
+ * Calls LeCodes Server AI (`generateRoomFromPrompt`) to design a brand-new room from scratch,
+ * validates & sanitizes every item geometrically (0 collisions, clear door), and seamlessly
+ * falls back to the On-Device Room Generator if offline or unavailable.
+ */
+export const generateRoomWithAi = async (
+  req: GenerateRoomAiRequest,
+  aiMode: AiMode,
+): Promise<GeneratedRoomResult> => {
+  const t0 = Date.now()
+  if (aiMode === "auto" && online.value) {
+    try {
+      const res = await generateRoomFromPrompt(req)
+      const validSpecs = (Array.isArray(res.items) ? res.items : [])
+        .filter((it) => it && VALID_KINDS.has(it.kind))
+        .slice(0, 9)
+
+      if (validSpecs.length < 2) {
+        throw new Error("AI returned too few furniture items")
+      }
+
+      const wallColor = ALLOWED_WALLS.has(res.wallColor) ? res.wallColor : "#EFECE4"
+      const floorStyle: FloorStyle =
+        res.floorStyle === "walnut" || res.floorStyle === "concrete" ? res.floorStyle : "oak"
+
+      const draft = createEmptyRoomProject(
+        "draft-cloud-ai",
+        res.roomName?.trim() || (req.language === "ru" ? "AI-комната" : "AI Room"),
+        req.roomWidthM,
+        req.roomDepthM,
+        req.roomHeightM,
+        wallColor,
+        floorStyle,
+      )
+      draft.room.door.wall = req.doorWall
+      draft.room.window.wall = req.windowWall
+      draft.targetBudgetRub = req.targetBudgetRub
+
+      const builtItems = validSpecs.map((spec, idx) => {
+        const base = buildItemFromSpec(spec.kind, idx, spec.x, spec.z, spec.rotationDeg, spec.color)
+        const clamped = clampItemToRoom(base, draft.room, 0.04)
+        return { ...base, x: clamped.x, z: clamped.z }
+      })
+      draft.items = builtItems
+
+      // Geometrically verify AI coordinates; refine any collision with on-device constraint solver
+      const sanitized = sanitizeAiPlacements(
+        draft,
+        builtItems.map((i) => ({ id: i.id, x: i.x, z: i.z, rotationDeg: i.rotationDeg })),
+      )
+      const sim: RoomProject = {
+        ...draft,
+        items: builtItems.map((it) => {
+          const p = sanitized.find((s) => s.id === it.id)
+          return p ? { ...it, x: p.x, z: p.z, rotationDeg: p.rotationDeg } : it
+        }),
+      }
+      const rep = evaluateErgonomics(sim)
+      let finalItems = sim.items
+      let finalScore = rep.score
+
+      if (rep.collisions.length > 0 || rep.doorBlockedIds.length > 0) {
+        const refined = optimizeRoomLayout(sim, "spacious", req.language, req.prompt)
+        finalItems = sim.items.map((it) => {
+          const p = refined.placements.find((pl) => pl.id === it.id)
+          return p ? { ...it, x: p.x, z: p.z, rotationDeg: p.rotationDeg } : it
+        })
+        finalScore = refined.scoreAfter
+      }
+
+      return {
+        engine: "lecodes-ai",
+        roomName: draft.name,
+        summary: res.summary?.trim() || "",
+        wallColor,
+        floorStyle,
+        items: finalItems,
+        score: finalScore,
+        elapsedMs: Math.max(1, Date.now() - t0),
+      }
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : "server unavailable"
+      const local = generateRoomOnDevice(req, reason)
+      return { ...local, elapsedMs: Math.max(1, Date.now() - t0) }
+    }
+  }
+
+  return generateRoomOnDevice(req)
 }

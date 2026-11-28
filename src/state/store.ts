@@ -169,6 +169,7 @@ export const createRoomProject = (params: {
   doorWall: RoomSpec["door"]["wall"]
   windowWall: RoomSpec["window"]["wall"]
   targetBudgetRub: number
+  items?: FurnitureItem[]
 }): RoomProject => {
   const id = `room-${Date.now().toString(36)}-${Math.floor(Math.random() * 1000)}`
   const project = createEmptyRoomProject(
@@ -183,6 +184,9 @@ export const createRoomProject = (params: {
   project.room.door.wall = params.doorWall
   project.room.window.wall = params.windowWall
   project.targetBudgetRub = Math.max(10000, Math.round(params.targetBudgetRub))
+  if (params.items && params.items.length > 0) {
+    project.items = params.items.map((it) => ({ ...it }))
+  }
 
   projectsSig.value = [project, ...projectsSig.value]
   activeProjectIdSig.value = project.id
